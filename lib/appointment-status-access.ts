@@ -3,6 +3,7 @@ import { agendaSalonScope, resolveAgendaAppointmentSalon } from "./appointment-b
 import { appointmentSalonSlugFromName, repubblicaIncludesLegacyBuenosAires } from "./appointment-salon-url";
 import { hasCurrentAttendanceAtAppointmentSalon, isAlwaysActiveAppointmentStaff, matchesAppointmentOwnerName } from "./appointment-staff-access";
 import { deriveAttendanceState } from "./attendance-state";
+import { isAdminCorrectedAttendance } from "./scheduled-attendance";
 import { FORMER_EMPLOYEE_STATUS } from "./former-employee";
 import type { CowlendarBooking } from "./cowlendar";
 import { prisma } from "./prisma";
@@ -76,12 +77,23 @@ export async function hasPresentAppointmentWorker(workerIds: string[], eligibleL
   const today = new Date(`${appointmentDateKey(now)}T00:00:00.000Z`);
   const tomorrow = new Date(today.getTime() + 86_400_000);
   const logs = await prisma.attendanceLog.findMany({
-    where: { user_id: { in: workerIds }, date: { gte: today, lt: tomorrow }, timestamp: { lte: now } },
-    select: { type: true, timestamp: true, location_id: true, user_id: true },
+    where: { user_id: { in: workerIds }, date: { gte: today, lt: tomorrow } },
+    select: { type: true, timestamp: true, location_id: true, user_id: true, created_at: true, note: true },
     orderBy: { timestamp: "asc" },
   });
+  // Rounded payroll times can be later than an entrance already recorded, or
+  // earlier than its exit. Presence follows the recorded instant for those
+  // automatic punches; explicit admin times remain authoritative.
+  const presenceLogs = logs.map(log => {
+    const automaticRounding = !isAdminCorrectedAttendance(log) &&
+      /Ora rilevata\s+\d{1,2}:\d{2}:\d{2};\s*arrotondamento (?:entrata|uscita)\b/i.test(log.note ?? "");
+    const recordedAt = log.created_at ? new Date(log.created_at) : null;
+    return automaticRounding && recordedAt && Number.isFinite(recordedAt.getTime())
+      ? { ...log, timestamp: recordedAt }
+      : log;
+  }).filter(log => new Date(log.timestamp).getTime() <= now.getTime());
   return workerIds.some(id => {
-    const state = deriveAttendanceState(logs.filter(log => log.user_id === id));
+    const state = deriveAttendanceState(presenceLogs.filter(log => log.user_id === id));
     return hasCurrentAttendanceAtAppointmentSalon(state.status, state.lastValidLog?.location_id, eligibleLocationIds);
   });
 }

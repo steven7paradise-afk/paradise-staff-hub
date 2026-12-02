@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { getOperationalUser } from "@/lib/operational-session";
 import { appendShopifyOrderNote } from "@/lib/shopify";
 import { formatShopifyStaffNames } from "@/lib/shopify-staff-label";
+import { canLearnAppointmentStaffAlias } from "@/lib/appointment-team-alias";
 
 const SETTING_KEY = "appointment_team_overrides";
 const STAFF_ALIAS_SETTING_KEY = "appointment_staff_aliases";
@@ -32,17 +33,6 @@ type StaffAlias = {
   updatedAt: string;
   updatedBy: string;
 };
-
-function normalizeStaffAliases(value: unknown) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return value as Record<string, StaffAlias>;
-}
-
-function isGenericStaffPlaceholder(value?: string | null) {
-  return /^(staff disponibile|staff assente paradise|non assegnat[oi])$/i.test(
-    String(value || "").replace(/\|.*$/g, "").replace(/\s+/g, " ").trim(),
-  );
-}
 
 export async function POST(request: NextRequest) {
   const operationalUser = await getOperationalUser(request, {
@@ -168,31 +158,30 @@ export async function POST(request: NextRequest) {
     });
 
     try {
-      if (sourceTeammates.length === 1 && teammates.length === 1 && !isGenericStaffPlaceholder(sourceTeammates[0].name)) {
+      if (sourceTeammates.length === 1 && teammates.length === 1 &&
+        canLearnAppointmentStaffAlias(sourceTeammates[0], teammates[0], salonRoster)) {
         const source = sourceTeammates[0];
         const sourceIsLocalUser = await prisma.user.findUnique({
           where: { id: source.id },
           select: { id: true },
         });
         if (!sourceIsLocalUser && source.id !== teammates[0].id) {
-          const aliasSetting = await prisma.setting.findUnique({
-            where: { key: STAFF_ALIAS_SETTING_KEY },
-          });
-          const currentAliases = normalizeStaffAliases(aliasSetting?.value);
           const nextAlias: StaffAlias = {
             userId: teammates[0].id,
             externalName: source.name,
             updatedAt: new Date().toISOString(),
             updatedBy: storedUpdatedBy,
           };
-          await prisma.setting.upsert({
-            where: { key: STAFF_ALIAS_SETTING_KEY },
-            update: { value: { ...currentAliases, [source.id]: nextAlias } },
-            create: {
-              key: STAFF_ALIAS_SETTING_KEY,
-              value: { [source.id]: nextAlias },
-            },
-          });
+          // Do not replace an existing global identity or overwrite concurrent
+          // aliases while saving the assignment of this individual booking.
+          await prisma.$executeRaw`
+            INSERT INTO settings (id, key, value)
+            VALUES (${randomUUID()}, ${STAFF_ALIAS_SETTING_KEY}, ${JSON.stringify({ [source.id]: nextAlias })}::jsonb)
+            ON CONFLICT (key) DO UPDATE
+            SET value = settings.value || EXCLUDED.value
+            WHERE jsonb_typeof(settings.value) = 'object'
+              AND NOT (settings.value ? ${source.id}::text)
+          `;
         }
       }
     } catch (error) {
