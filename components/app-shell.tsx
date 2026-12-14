@@ -442,6 +442,16 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
         (item.href !== "/appointments" || Boolean(currentUser && isRepubblicaReceptionist(currentUser))),
     );
   }
+  const hairStockItem = { href: "/appointments/repubblica/magazzino", label: "Magazzino", iconName: "Package", section: "", badge: undefined };
+  if (!isPcCassa && activePcSalon === "repubblica" && !isFormerEmployee && salonShiftModulesEnabled && ["ZERO","SUPER_ADMIN","ADMIN"].includes(currentRole)) {
+    const index = sidebarItems.findIndex(item => item.href === "/appointments");
+    if (index >= 0) {
+      sidebarItems.splice(index + 1, 0, { ...hairStockItem, section: sidebarItems[index].section });
+      effectiveSidebarConfig = effectiveSidebarConfig?.map(section => section.routes.includes("/appointments")
+        ? { ...section, routes: section.routes.flatMap(route => route === "/appointments" ? [route, hairStockItem.href] : [route]) }
+        : section) ?? effectiveSidebarConfig;
+    }
+  }
   if (isPcCassa) {
     // Il PC Cassa deve avere sempre il proprio menu operativo. Non eredita il
     // layout personalizzato dei dipendenti, che potrebbe non contenere queste
@@ -451,6 +461,7 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
       { href: "/service-forms", label: "Cassa", iconName: "ReceiptText", section: "", badge: undefined },
       { href: "/shopify-orders", label: "Ordini Shopify", iconName: "ShoppingCart", section: "", badge: undefined },
     ];
+    if (activePcSalon === "repubblica" && !pcArrivalOnly) sidebarItems.push(hairStockItem);
     if (pcArrivalOnly) sidebarItems = sidebarItems.filter(item => item.href === pcAppointmentsHref);
     effectiveSidebarConfig = [{ id: "pc-cassa", title: "", routes: sidebarItems.map(item => item.href) }];
   }

@@ -653,7 +653,7 @@ export default async function AppointmentsPage({
       hideHeader
       pcMode={isPC}
       pcArrivalOnly={pcArrivalOnly}
-      pcSalon={pcSalon}
+      pcSalon={useRepubblicaBoard ? "repubblica" : pcSalon}
       pcDisplayUser={pcDisplayUser ? { name: pcDisplayUser.name, photo_url: pcDisplayUser.photo_url } : kioskWorkerName ? { name: kioskWorkerName, photo_url: null } : null}
       remoteController={isAdminRemoteController}
       pcProfileChooserHrefOverride={isAdminRemoteController ? `/appointments/${requestedSalon || "buenos-aires"}?choose=1&remoteTarget=${encodeURIComponent(remoteTarget)}` : undefined}

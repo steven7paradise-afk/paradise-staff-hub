@@ -37,6 +37,7 @@ export function isPcCassaProxyAllowedPath(pathname: string) {
     pathname === "/appointments/register" ||
     pathname === "/appointments/buenos-aires" ||
     pathname === "/appointments/repubblica" ||
+    pathname === "/appointments/repubblica/magazzino" ||
     pathname === "/client-control/giornata" ||
     pathname === "/orders" ||
     pathname === "/conversioni" ||
