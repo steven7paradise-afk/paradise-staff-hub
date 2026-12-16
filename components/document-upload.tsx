@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button, Card, Field, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-type Worker = { id: string; name: string; role?: string; mansione?: string | null; photo_url?: string | null };
+type Worker = { id: string; name: string; role?: string; mansione?: string | null; photo_url?: string | null; location?: { id: string; name: string } | null };
 
 type BulkFileItem = {
   id: string;
@@ -28,6 +28,16 @@ export function DocumentUpload({ workers, previewOnly = false }: { workers: Work
   const [migrating, setMigrating] = useState(false);
   const [uploadMode, setUploadMode] = useState<"single" | "bulk">("single");
   const [bulkFiles, setBulkFiles] = useState<BulkFileItem[]>([]);
+  const [salonId, setSalonId] = useState("");
+  const salons = Array.from(new Map(workers.flatMap(worker => worker.location ? [[worker.location.id, worker.location] as const] : [])).values())
+    .sort((a, b) => a.name.localeCompare(b.name, "it"));
+  const filteredWorkers = workers.filter(worker => !salonId || (salonId === "unassigned" ? !worker.location : worker.location?.id === salonId));
+
+  function changeSalon(nextSalonId: string) {
+    setSalonId(nextSalonId);
+    const allowedIds = new Set(workers.filter(worker => !nextSalonId || (nextSalonId === "unassigned" ? !worker.location : worker.location?.id === nextSalonId)).map(worker => worker.id));
+    setBulkFiles(previous => previous.map(item => item.status === "success" || allowedIds.has(item.userId) ? item : { ...item, userId: "" }));
+  }
 
   // Reset bulk list when modal closes
   useEffect(() => {
@@ -122,7 +132,7 @@ export function DocumentUpload({ workers, previewOnly = false }: { workers: Work
     const files = Array.from(e.target.files);
     
     const newItems = files.map(file => {
-      const parsed = parseFilename(file.name, workers);
+      const parsed = parseFilename(file.name, filteredWorkers);
       return {
         id: Math.random().toString(36).substring(7),
         file,
@@ -266,14 +276,23 @@ export function DocumentUpload({ workers, previewOnly = false }: { workers: Work
               </button>
             </div>
 
+            <label className="mb-5 grid gap-1.5">
+              <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">Salone</span>
+              <Select value={salonId} disabled={loading} onChange={event => changeSalon(event.target.value)}>
+                <option value="">Tutti i saloni</option>
+                {salons.map(salon => <option key={salon.id} value={salon.id}>{salon.name}</option>)}
+                <option value="unassigned">Senza salone assegnato</option>
+              </Select>
+            </label>
+
             {uploadMode === "single" ? (
               /* SINGLE UPLOAD MODE */
               <form className="grid gap-3" onSubmit={submit}>
                 <label className="space-y-1">
                   <span className="text-[11px] font-bold tracking-wide uppercase text-neutral-500">Dipendente</span>
-                  <Select name="userId" required>
+                  <Select key={salonId} name="userId" required>
                     <option value="">Scegli dipendente</option>
-                    {workers.map((worker) => (
+                    {filteredWorkers.map((worker) => (
                       <option key={worker.id} value={worker.id}>
                         {worker.name} {worker.mansione ? `(${worker.mansione})` : ""}
                       </option>
@@ -380,7 +399,7 @@ export function DocumentUpload({ workers, previewOnly = false }: { workers: Work
                               className="min-h-9 text-xs py-1"
                             >
                               <option value="">Rilevamento fallito. Scegli...</option>
-                              {workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                              {filteredWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                             </Select>
                           </div>
 
@@ -447,7 +466,7 @@ export function DocumentUpload({ workers, previewOnly = false }: { workers: Work
                     {status ? <p className="rounded-xl bg-paradise-nude p-3 text-sm text-neutral-700 font-semibold">{status}</p> : null}
                     <Button
                       type="button"
-                      disabled={loading || bulkFiles.every(p => p.status === "success")}
+                      disabled={loading || bulkFiles.every(p => p.status === "success") || bulkFiles.some(p => p.status !== "success" && !p.userId)}
                       onClick={startBulkUpload}
                       className="w-full mt-2"
                     >

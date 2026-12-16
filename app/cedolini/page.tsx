@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { DocumentUpload } from "@/components/document-upload";
+import { PayrollPdfImport } from "@/components/payroll-pdf-import";
 import { DocumentsViewer, type DocumentRecord } from "@/components/documents-viewer";
 import { auth } from "@/lib/auth";
 import { attendanceMonthsFromDates } from "@/lib/payroll-status";
@@ -24,7 +25,7 @@ export default async function CedoliniPage({
 
   const params = await searchParams;
 
-  const [documents, workers] = await Promise.all([
+  const [documents, workers, activeLocations] = await Promise.all([
     prisma.document.findMany({
       include: { user: true },
       orderBy: { created_at: "desc" },
@@ -49,7 +50,13 @@ export default async function CedoliniPage({
       },
       orderBy: { name: "asc" },
     }),
+    prisma.location.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
+
+  const payrollLocations = Array.from(new Map([
+    ...workers.flatMap(worker => worker.location ? [[worker.location.id, worker.location] as const] : []),
+    ...activeLocations.map(location => [location.id, location] as const),
+  ]).values()).sort((a, b) => a.name.localeCompare(b.name, "it"));
 
   const workerItems = workers.map(({
     attendance_logs: attendanceLogs,
@@ -88,6 +95,7 @@ export default async function CedoliniPage({
       hidePageHeaderOnMobile
     >
       <div className="administrative-night-page">
+      <PayrollPdfImport locations={payrollLocations} />
       <div className="mb-6">
         <DocumentUpload workers={workerItems.filter(worker => worker.active)} />
       </div>
