@@ -6,7 +6,7 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl openssl \
+  && apt-get install -y --no-install-recommends ca-certificates curl openssl poppler-utils fonts-liberation \
   && rm -rf /var/lib/apt/lists/*
 
 FROM base AS deps
