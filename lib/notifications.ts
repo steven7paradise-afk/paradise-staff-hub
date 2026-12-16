@@ -30,6 +30,10 @@ async function sendPushAndWhatsApp(data: NotificationData, actionUrlOverride?: s
   ]);
 }
 
+// For flows that persist the notification atomically with their business data.
+// Delivery is best effort and must never create a second notification on retry.
+export const deliverExistingNotification = sendPushAndWhatsApp;
+
 export async function createNotification(data: NotificationData) {
   const notification = await prisma.notification.create({ data });
   await sendPushAndWhatsApp(data);
