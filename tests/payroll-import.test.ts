@@ -15,7 +15,7 @@ const workers = [
   { id: "luca", name: "Luca Fittizio", active: false, fiscal_code: null, location: { id: "duomo", name: "Salone Duomo" } },
 ];
 
-async function fixture() {
+async function fixture(nodeEnv = "production") {
   const world = {
     settings: new Map<string, any>(), docs: [] as any[], notifications: [] as any[], deliveries: [] as any[],
     uploads: [] as { bytes: number[]; filename: string }[], trashed: [] as string[], extractedPages: [] as number[][],
@@ -75,6 +75,7 @@ async function fixture() {
   const result = await build({
     absWorkingDir: fileURLToPath(new URL("..", import.meta.url)), entryPoints: ["lib/payroll-import.ts"],
     bundle: true, platform: "node", format: "cjs", packages: "external", write: false,
+    define: { "process.env.NODE_ENV": JSON.stringify(nodeEnv) },
     plugins: [{ name: "payroll-import-fixture", setup(bundle) {
       bundle.onResolve({ filter: /^\.\/(prisma|payroll-pdf|payroll-private-storage)$/ }, ({ path }) => ({ path, namespace: "fixture" }));
       bundle.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({ contents: path === "./prisma" ? "export const prisma = fixture.prisma;" : path === "./payroll-pdf" ? "export const {MAX_PDF_BYTES,analyzePayrollPdf,extractPayrollPdfPages}=fixture.pdf;" : "export const {uploadPayrollPrivatePdf,downloadPayrollPrivatePdf,trashPayrollPrivatePdf}=fixture.storage;", loader: "js" }));
@@ -128,6 +129,31 @@ test("review requires a complete non-overlapping partition, eligible recipients 
   const plan = api.payrollAssignmentGroups([assignments[0], assignments[1], { page: 3, userId: null }], draft as any, ["anna"]);
   assert.deepEqual(plan.groups, [{ userId: "anna", pages: [1, 2] }]);
   assert.throws(() => api.requirePayrollOrigin(new Request("https://staff.example.test/upload", { headers: { origin: "https://evil.example.test" } })), { status: 403 });
+});
+
+test("payroll mutations accept both public HTTPS origins behind Coolify and reject forged or malformed origins", async () => {
+  const { api } = await fixture();
+  const internalUrl = "http://0.0.0.0:80/api/documents/payroll-imports";
+  for (const origin of ["https://staff-paradise.tech", "https://www.staff-paradise.tech"]) {
+    assert.doesNotThrow(() => api.requirePayrollOrigin(new Request(internalUrl, { headers: { origin } })));
+  }
+  for (const origin of ["https://evil.example.test", "http://staff-paradise.tech", "https://staff-paradise.tech.evil.test", "https://staff-paradise.tech:444", "https://staff-paradise.tech/", "https://evil@staff-paradise.tech", "null", "", "not-a-url", "http://localhost:3000"]) {
+    const request = new Request(internalUrl, { headers: { origin, host: new URL(internalUrl).host, "x-forwarded-host": "staff-paradise.tech", "x-forwarded-proto": "https" } });
+    assert.throws(() => api.requirePayrollOrigin(request), { status: 403 }, origin);
+  }
+  assert.throws(() => api.requirePayrollOrigin(new Request("https://evil.example.test/upload", { headers: { origin: "https://evil.example.test" } })), { status: 403 });
+  assert.throws(() => api.requirePayrollOrigin(new Request("http://localhost:3000/upload", { headers: { origin: "http://localhost:3000" } })), { status: 403 });
+  assert.doesNotThrow(() => api.requirePayrollOrigin(new Request(internalUrl)));
+});
+
+test("local development accepts only the exact loopback origin, including its scheme and port", async () => {
+  const { api } = await fixture("development");
+  for (const origin of ["http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000"]) {
+    assert.doesNotThrow(() => api.requirePayrollOrigin(new Request(`${origin}/upload`, { headers: { origin } })));
+  }
+  for (const origin of ["http://localhost:3001", "https://localhost:3000", "http://evil.example.test:3000"]) {
+    assert.throws(() => api.requirePayrollOrigin(new Request("http://localhost:3000/upload", { headers: { origin } })), { status: 403 });
+  }
 });
 
 test("publication splits recipients, commits their document and notification together, then retries without duplicates", async () => {
@@ -240,8 +266,8 @@ test("the actual API routes reject anonymous and employee access, and source rea
 test("the actual publication route streams progress and schedules delivery only after atomic saves", async () => {
   const context = await fixture();
   const { route, after } = await routeFixture("app/api/documents/payroll-imports/[id]/publish/route.ts", context, { user: { id: ACTOR, role: "ADMIN" } });
-  const response = await route.POST(new Request("https://staff.example.test/publish", {
-    method: "POST", headers: { "content-type": "application/json", origin: "https://staff.example.test" },
+  const response = await route.POST(new Request("http://0.0.0.0:80/api/documents/payroll-imports/publish", {
+    method: "POST", headers: { "content-type": "application/json", origin: "https://staff-paradise.tech" },
     body: JSON.stringify({ assignments: context.assignments, confirmReviewed: true }),
   }), { params: Promise.resolve({ id: ID }) });
   assert.equal(response.status, 200);
@@ -263,11 +289,31 @@ test("multipart upload is bounded before parsing and the analysis route never de
   const data = new FormData();
   data.set("file", new File([source], "cedolini.pdf", { type: "application/pdf" }));
   data.set("month", "11"); data.set("year", "2026"); data.set("salonId", "duomo");
-  const response = await route.POST(new Request("https://staff.example.test/upload", { method: "POST", body: data }), {});
+  const response = await route.POST(new Request("http://0.0.0.0:80/api/documents/payroll-imports", {
+    method: "POST", headers: { origin: "https://www.staff-paradise.tech" }, body: data,
+  }), {});
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.deepEqual(body.workers.map((worker: any) => worker.id), ["luca"]);
   assert.equal(body.pages[0].userId, null);
   assert.equal(context.world.docs.length, 0);
   assert.equal(context.world.notifications.length, 0);
+});
+
+test("all payroll mutation routes reject cross-site requests before changing a draft or delivering anything", async () => {
+  const context = await fixture();
+  for (const path of ["app/api/documents/payroll-imports/route.ts", "app/api/documents/payroll-imports/[id]/publish/route.ts", "app/api/documents/payroll-imports/[id]/route.ts"]) {
+    const { route } = await routeFixture(path, context, { user: { id: ACTOR, role: "ADMIN" } });
+    const request = new Request("http://0.0.0.0:80/api/documents/payroll-imports", {
+      method: path.endsWith("/[id]/route.ts") ? "DELETE" : "POST", headers: { origin: "https://evil.example.test" },
+    });
+    const response = await (request.method === "DELETE" ? route.DELETE : route.POST)(request, { params: Promise.resolve({ id: ID }) });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).error, "Richiesta non autorizzata.");
+  }
+  assert.equal(context.world.docs.length, 0);
+  assert.equal(context.world.notifications.length, 0);
+  assert.equal(context.world.uploads.length, 0);
+  assert.deepEqual(context.world.trashed, []);
+  assert.equal(context.world.settings.get(KEY).sourceId, "original-private");
 });

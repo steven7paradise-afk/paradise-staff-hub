@@ -25,6 +25,13 @@ caricamenti singoli/multipli già esistenti e nell'elenco dei collaboratori.
 
 ## Riservatezza e archivio
 
+Le operazioni di importazione accettano le origini HTTPS esatte di Staff Hub,
+con e senza `www`, anche quando Coolify espone a Next un URL interno del
+container. Il controllo non considera attendibili gli header Host inoltrati.
+In sviluppo è consentita anche l'origine locale esatta, inclusi schema e porta;
+questa eccezione è disabilitata in produzione. Autenticazione, ruolo attivo e
+proprietà della bozza vengono verificati separatamente.
+
 Il PDF completo è conservato temporaneamente su Drive in **Cedolini riservati
 Staff Hub**, sotto la cartella documenti configurata. Non viene associato al
 profilo di alcun lavoratore. L'anteprima server richiede il login attuale, un ruolo

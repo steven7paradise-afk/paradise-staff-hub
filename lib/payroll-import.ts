@@ -26,8 +26,17 @@ export function payrollImportResponse(body: unknown, status = 200) {
 
 export function requirePayrollOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  if (!origin) return;
-  try { if (new URL(origin).host === new URL(request.url).host) return; } catch {}
+  if (origin === null) return;
+  // Next can see the container's internal URL behind Coolify. Trust only the
+  // public HTTPS origins, never a client-supplied Host or forwarded header.
+  if (origin === "https://staff-paradise.tech" || origin === "https://www.staff-paradise.tech") return;
+  if (process.env.NODE_ENV !== "production") {
+    try {
+      const local = new URL(request.url);
+      if (["localhost", "127.0.0.1", "[::1]"].includes(local.hostname)
+        && ["http:", "https:"].includes(local.protocol) && origin === local.origin) return;
+    } catch { /* Invalid origins fail closed below. */ }
+  }
   throw new PayrollImportError("Richiesta non autorizzata.", 403);
 }
 
