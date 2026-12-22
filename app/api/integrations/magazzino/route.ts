@@ -44,8 +44,20 @@ export async function POST(request: Request) {
   )
     return reply({}, 403);
   const start = new Date("2026-12-22T16:23:25Z");
-  const where = {created_at:{gte:start}, active:true, employee_status:{not:FORMER_EMPLOYEE_STATUS}};
+  const active = { active: true, employee_status: { not: FORMER_EMPLOYEE_STATUS } };
+  const where = { ...active, created_at: { gte: start } };
   try {
+    // Older clients must only receive new hires to avoid creating duplicate accounts.
+    if (input?.op === "directory") {
+      const rows = await prisma.user.findMany({
+        where: active,
+        select: { id: true, name: true, photo_url: true, created_at: true, pin_hash: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      });
+      return reply({ people: rows.map(({id, name, photo_url, created_at, pin_hash}) => ({
+        id, name, photo_url, manual: created_at < start, hasPin: !!pin_hash,
+      })) });
+    }
     if (input?.op === "list") {
       const people = await prisma.user.findMany({
         where,
@@ -66,7 +78,7 @@ export async function POST(request: Request) {
     const k = "warehouse:" + input.id;
     if (!mobileLoginAllowed(k)) return reply({}, 429);
     const person = await prisma.user.findFirst({
-      where: { ...where, id: input.id },
+      where: { ...active, id: input.id },
       select: { pin_hash: true },
     });
     const ok =
