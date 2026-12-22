@@ -1,4 +1,4 @@
-import { createPublicKey, verify } from "node:crypto";
+import { createHmac, createPublicKey, verify } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { FORMER_EMPLOYEE_STATUS } from "@/lib/former-employee";
@@ -66,24 +66,31 @@ export async function POST(request: Request) {
       });
       return reply({ people });
     }
+    const tablet = input.op === "tablet";
+    const checking = !tablet || input.pin !== undefined;
     if (
-      input?.op !== "verify" ||
-      typeof input.id !== "string" ||
-      !input.id ||
-      input.id.length > 128 ||
-      typeof input.pin !== "string" ||
-      !/^\d{4,6}$/.test(input.pin)
-    )
-      return reply({}, 400);
+      (!tablet && input.op !== "verify") ||
+      typeof input.id !== "string" || !input.id || input.id.length > 128 ||
+      (tablet && (typeof input.scope !== "string" || !/^[a-f0-9]{48}$/.test(input.scope))) ||
+      (checking && (typeof input.pin !== "string" || !/^\d{4,6}$/.test(input.pin)))
+    ) return reply({}, 400);
     const k = "warehouse:" + input.id;
-    if (!mobileLoginAllowed(k)) return reply({}, 429);
+    if (checking && !mobileLoginAllowed(k)) return reply({}, 429);
     const person = await prisma.user.findFirst({
       where: { ...active, id: input.id },
       select: { pin_hash: true },
     });
-    const ok =
-      !!person?.pin_hash && (await bcrypt.compare(input.pin, person.pin_hash));
-    if (ok) clearMobileLoginAttempts(k);
+    if (!person?.pin_hash) return reply({ok:false});
+    const ok = !checking || await bcrypt.compare(input.pin, person.pin_hash);
+    if (ok && checking) clearMobileLoginAttempts(k);
+    if (tablet && ok) {
+      const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+      if (!secret) return reply({}, 503);
+      const tag = createHmac("sha256",secret)
+        .update(JSON.stringify(["warehouse-tablet-v1",input.id,input.scope,person.pin_hash]))
+        .digest("hex");
+      return reply({tag, verified:checking});
+    }
     return reply({ ok });
   } catch {
     return reply({}, 503);
