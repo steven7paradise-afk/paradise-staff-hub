@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { isAppointmentEntryPin, isAppointmentPinOnlyRole, uniquelyMatchAppointmentPin } from "../lib/appointment-pin-entry";
 
-test("accepts exactly four digits, preserving leading zeros", () => {
+test("accepts four to six digits, preserving leading zeros", () => {
   assert.equal(isAppointmentEntryPin("0123"), true);
-  for (const value of ["12", "123456", " 1234", "1234x", 1234, null, undefined]) assert.equal(isAppointmentEntryPin(value), false);
+  for (const good of ["01234","012345"]) assert.equal(isAppointmentEntryPin(good),true);
+  for (const value of ["12", "1234567", " 1234", "1234x", 1234, null, undefined]) assert.equal(isAppointmentEntryPin(value), false);
 });
 test("admin roles require full PIN and are not portrait-prefix identities", () => {
   for (const role of ["ADMIN", "SUPER_ADMIN", "ZERO"]) assert.equal(isAppointmentPinOnlyRole(role), true);

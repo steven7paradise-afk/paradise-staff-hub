@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
   const limitKey = `appointment-pin:${pc.code}`;
   if (!mobileLoginAllowed(limitKey)) return NextResponse.json({ error: "Troppi tentativi. Attendi 15 minuti prima di riprovare." }, { status: 429 });
   const body = await request.json().catch(() => null);
-  if (!isAppointmentEntryPin(body?.pin)) return NextResponse.json({ error: "Inserisci il PIN completo di 4 cifre." }, { status: 400 });
+  if (!isAppointmentEntryPin(body?.pin)) return NextResponse.json({ error: "Inserisci il PIN completo di 4–6 cifre." }, { status: 400 });
   const salon = await appointmentSalonForPC(pc.locationId);
   if (!salon || (body?.salone !== "tutti" && normalizeAppointmentSalonSlug(body?.salone) !== salon)) return NextResponse.json({ error: "Apri la pagina del salone associato a questo computer." }, { status: 403 });
 
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
   const alwaysActive = worker && isAlwaysActiveAppointmentStaff(worker.name, worker.id);
   const pinOnlyAdmin = worker && isAppointmentPinOnlyRole(worker.role);
   const state = worker ? deriveAttendanceState(worker.attendance_logs) : null;
-  if (!worker) return NextResponse.json({ error: "PIN non riconosciuto. Inserisci il PIN personale completo di 4 cifre; se continua, chiedi alla reception di verificare il profilo." }, { status: 403 });
+  if (!worker) return NextResponse.json({ error: "PIN non riconosciuto. Inserisci il PIN personale completo di 4–6 cifre; se continua, chiedi alla reception di verificare il profilo." }, { status: 403 });
   if (!alwaysActive && !pinOnlyAdmin && worker.sede_id !== null && worker.sede_id !== pc.locationId &&
     !(await appointmentStaffLocationsForPC(pc.locationId, salon)).includes(worker.sede_id)) {
     return NextResponse.json({ error: "PIN corretto, ma il profilo è associato a un'altra sede. Chiedi alla reception di verificare la sede del profilo e di questo PC." }, { status: 403 });

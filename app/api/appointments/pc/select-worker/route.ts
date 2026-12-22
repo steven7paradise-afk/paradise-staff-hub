@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "PC non autorizzato." }, { status: 401 });
   }
   if (pcAuth.accessMode === "reception") {
-    return NextResponse.json({ error: "Per accedere alla Reception usa il PIN personale completo di 4 cifre." }, { status: 403 });
+    return NextResponse.json({ error: "Per accedere alla Reception usa il PIN personale completo di 4–6 cifre." }, { status: 403 });
   }
   const limitKey = `appointment-pin:${pcAuth.code}`;
   if (!mobileLoginAllowed(limitKey)) return NextResponse.json({ error: "Troppi tentativi. Attendi 15 minuti prima di riprovare." }, { status: 429 });
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
   if (!worker) {
     return NextResponse.json({ error: "Profilo non disponibile per questo PC." }, { status: 403 });
   }
-  if (isAppointmentPinOnlyRole(worker.role)) return NextResponse.json({ error: "Per questo profilo usa il PIN completo di 4 cifre." }, { status: 403 });
+  if (isAppointmentPinOnlyRole(worker.role)) return NextResponse.json({ error: "Per questo profilo usa il PIN completo di 4–6 cifre." }, { status: 403 });
 
   const alwaysActive = isAlwaysActiveAppointmentStaff(worker.name, worker.id);
   if (!alwaysActive && worker.sede_id !== null && worker.sede_id !== pcAuth.locationId &&

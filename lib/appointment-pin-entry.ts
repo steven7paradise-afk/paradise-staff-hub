@@ -1,5 +1,5 @@
 export function isAppointmentEntryPin(value: unknown): value is string {
-  return typeof value === "string" && /^\d{4}$/.test(value);
+  return typeof value === "string" && /^\d{4,6}$/.test(value);
 }
 
 // Administrators use the full PIN, never the public portrait/prefix selector.

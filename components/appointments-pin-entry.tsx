@@ -25,7 +25,8 @@ export function AppointmentsPinEntry({ salon, pcName, onUnlock, receptionMode = 
   const busy = entryState !== null;
   const [selectedWorker, setSelectedWorker] = useState<PinEntryWorker | null>(null);
   const [pinOnly, setPinOnly] = useState(receptionMode);
-  const pinLength = selectedWorker ? 2 : 4;
+  const pinLength = selectedWorker ? 2 : 6;
+  const pinReady = selectedWorker ? pin.length === 2 : pin.length >= 4 && pin.length <= 6;
   const [workers, setWorkers] = useState<PinEntryWorker[]>([]);
   const [staffState, setStaffState] = useState<"loading" | "ready" | "error">("loading");
   const [staffRetry, setStaffRetry] = useState(0);
@@ -104,7 +105,7 @@ export function AppointmentsPinEntry({ salon, pcName, onUnlock, receptionMode = 
     return () => { active = false; request?.abort(); window.clearInterval(interval); };
   }, [salon, staffRetry, receptionMode]);
   async function enter() {
-    if (inFlight.current || !/^\d+$/.test(pin) || pin.length !== pinLength) return;
+    if (inFlight.current || !/^\d+$/.test(pin) || !pinReady) return;
     inFlight.current = true; setEntryState("verifying"); setError("");
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 15_000);
@@ -183,7 +184,7 @@ export function AppointmentsPinEntry({ salon, pcName, onUnlock, receptionMode = 
         </button>}
         <div className={styles.identity}>
           {selectedWorker ? <StaffPortrait worker={selectedWorker} compact /> : <span className={styles.lock}><LockKeyhole aria-hidden className="size-5" /></span>}
-          <div className="min-w-0"><h2 id="appointment-entry-heading">{receptionMode ? "Accesso Reception" : selectedWorker?.name ?? "Accesso con PIN"}</h2><p id="appointment-entry-instructions">{receptionMode ? "PIN personale di 4 cifre · accesso fino a fine giornata" : selectedWorker ? "Inserisci le prime 2 cifre del PIN" : "Inserisci il PIN completo di 4 cifre"}</p></div>
+          <div className="min-w-0"><h2 id="appointment-entry-heading">{receptionMode ? "Accesso Reception" : selectedWorker?.name ?? "Accesso con PIN"}</h2><p id="appointment-entry-instructions">{receptionMode ? "PIN personale di 4–6 cifre · accesso fino a fine giornata" : selectedWorker ? "Inserisci le prime 2 cifre del PIN" : "Inserisci il PIN completo di 4–6 cifre"}</p></div>
         </div>
         <div className={styles.pinProgress}>
           <span role="status" className="sr-only">{pin.length} di {pinLength} cifre inserite</span>
@@ -193,7 +194,7 @@ export function AppointmentsPinEntry({ salon, pcName, onUnlock, receptionMode = 
           {["1", "2", "3", "4", "5", "6", "7", "8", "9", "clear", "0", "backspace"].map(key => <button key={key} type="button" disabled={busy} aria-label={key === "clear" ? "Cancella PIN" : key === "backspace" ? "Cancella una cifra" : key} onClick={() => editPin(key)}>{key === "backspace" ? <Delete aria-hidden className="size-5" /> : key === "clear" ? <span className="text-xs">Cancella</span> : key}</button>)}
         </div>
         {error && <p id="appointment-entry-error" role="alert" className={styles.error}>{error}</p>}
-        <button type="submit" disabled={busy || pin.length !== pinLength} className={styles.enter}>{busy ? <><Loader2 aria-hidden className="size-5 animate-spin" /><span role="status">{entryState === "opening" ? "PIN verificato. Apro l’agenda…" : "Verifica PIN…"}</span></> : <>Entra <ArrowRight aria-hidden className="size-4" /></>}</button>
+        <button type="submit" disabled={busy || !pinReady} className={styles.enter}>{busy ? <><Loader2 aria-hidden className="size-5 animate-spin" /><span role="status">{entryState === "opening" ? "PIN verificato. Apro l’agenda…" : "Verifica PIN…"}</span></> : <>Entra <ArrowRight aria-hidden className="size-4" /></>}</button>
         {selectedWorker && <button type="button" disabled={busy} onClick={() => chooseWorker(null)} className={styles.link}>Usa il PIN completo</button>}
       </form>
       </div>

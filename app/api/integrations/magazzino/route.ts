@@ -1,0 +1,79 @@
+import { createPublicKey, verify } from "node:crypto";
+import bcrypt from "bcryptjs";
+import { prisma } from "@/lib/prisma";
+import { FORMER_EMPLOYEE_STATUS } from "@/lib/former-employee";
+import {
+  mobileLoginAllowed,
+  clearMobileLoginAttempts,
+} from "@/lib/mobile-login-limit";
+
+export const runtime = "nodejs";
+function reply(data: unknown, status = 200) {
+  return Response.json(data, {
+    status,
+    headers: { "Cache-Control": "private, no-store" },
+  });
+}
+
+export async function POST(request: Request) {
+  const key = createPublicKey({
+    type: "spki",
+    format: "der",
+    key: Buffer.from(
+      "MCowBQYDK2VwAyEA3IRHMZXwNvMAq6RyK5HgvPVs8MjtStEizuXetCfRBxI=",
+      "base64",
+    ),
+  });
+  const signature = request.headers.get("x-staff-signature") ?? "";
+  if (
+    signature.length !== 88 ||
+    Number(request.headers.get("content-length")) > 1024
+  )
+    return reply({}, 403);
+  const raw = await request.text();
+  if (
+    raw.length > 1024 ||
+    !verify(null, Buffer.from(raw), key, Buffer.from(signature, "base64"))
+  )
+    return reply({}, 403);
+  const input = JSON.parse(raw);
+  if (
+    input.aud !== "magazzino-sync-v1" ||
+    !Number.isSafeInteger(input.time) ||
+    Math.abs(Date.now() - input.time) > 30000
+  )
+    return reply({}, 403);
+  const start = new Date("2026-12-22T16:23:25Z");
+  const where = {created_at:{gte:start}, active:true, employee_status:{not:FORMER_EMPLOYEE_STATUS}};
+  try {
+    if (input?.op === "list") {
+      const people = await prisma.user.findMany({
+        where,
+        select: { id: true, name: true, photo_url: true },
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+      });
+      return reply({ people });
+    }
+    if (
+      input?.op !== "verify" ||
+      typeof input.id !== "string" ||
+      !input.id ||
+      input.id.length > 128 ||
+      typeof input.pin !== "string" ||
+      !/^\d{4,6}$/.test(input.pin)
+    )
+      return reply({}, 400);
+    const k = "warehouse:" + input.id;
+    if (!mobileLoginAllowed(k)) return reply({}, 429);
+    const person = await prisma.user.findFirst({
+      where: { ...where, id: input.id },
+      select: { pin_hash: true },
+    });
+    const ok =
+      !!person?.pin_hash && (await bcrypt.compare(input.pin, person.pin_hash));
+    if (ok) clearMobileLoginAttempts(k);
+    return reply({ ok });
+  } catch {
+    return reply({}, 503);
+  }
+}
