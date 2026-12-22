@@ -1,5 +1,6 @@
 import { createHmac, createPublicKey, verify } from "node:crypto";
-import { isPinValidForUser } from "@/lib/pin";
+import bcrypt from "bcryptjs";
+import { pinLookup, isPinValidForUser } from "@/lib/pin";
 import { prisma } from "@/lib/prisma";
 import { FORMER_EMPLOYEE_STATUS } from "@/lib/former-employee";
 import {
@@ -65,6 +66,19 @@ export async function POST(request: Request) {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
       });
       return reply({ people });
+    }
+    if (input.op === "capabilities") return reply({identify:true});
+    if (input.op === "identify") {
+      if (typeof input.pin !== "string" || !/^\d{4,6}$/.test(input.pin)) return reply({},400);
+      const candidates = await prisma.user.findMany({
+        where: {...active, OR:[{pin_lookup:pinLookup(input.pin)}, {pin_lookup:null, pin_hash:{not:null}}]},
+        select:{id:true,pin_hash:true,pin_lookup:true},
+      });
+      const ids:string[]=[];
+      for (const candidate of candidates) {
+        if (candidate.pin_hash && await bcrypt.compare(input.pin,candidate.pin_hash)) ids.push(candidate.id);
+      }
+      return reply({ids});
     }
     const tablet = input.op === "tablet";
     const checking = !tablet || input.pin !== undefined;
