@@ -1,5 +1,5 @@
 import { createHmac, createPublicKey, verify } from "node:crypto";
-import bcrypt from "bcryptjs";
+import { isPinValidForUser } from "@/lib/pin";
 import { prisma } from "@/lib/prisma";
 import { FORMER_EMPLOYEE_STATUS } from "@/lib/former-employee";
 import {
@@ -51,11 +51,11 @@ export async function POST(request: Request) {
     if (input?.op === "directory") {
       const rows = await prisma.user.findMany({
         where: active,
-        select: { id: true, name: true, photo_url: true, created_at: true, pin_hash: true },
+        select: { id: true, name: true, photo_url: true, created_at: true, pin_hash: true, pin_lookup: true },
         orderBy: [{ name: "asc" }, { id: "asc" }],
       });
-      return reply({ people: rows.map(({id, name, photo_url, created_at, pin_hash}) => ({
-        id, name, photo_url, manual: created_at < start, hasPin: !!pin_hash,
+      return reply({ people: rows.map(({id, name, photo_url, created_at, pin_hash, pin_lookup}) => ({
+        id, name, photo_url, manual: created_at < start, hasPin: !!(pin_hash || pin_lookup),
       })) });
     }
     if (input?.op === "list") {
@@ -78,18 +78,18 @@ export async function POST(request: Request) {
     if (checking && !mobileLoginAllowed(k)) return reply({}, 429);
     const person = await prisma.user.findFirst({
       where: { ...active, id: input.id },
-      select: { pin_hash: true },
+      select: { pin_hash: true, pin_lookup: true },
     });
-    if (!person?.pin_hash) return reply({ok:false});
-    const ok = !checking || await bcrypt.compare(input.pin, person.pin_hash);
+    if (!person?.pin_hash && !person?.pin_lookup) return reply({ok:false});
+    const ok = !checking || await isPinValidForUser(input.id, input.pin, person.pin_hash, person.pin_lookup);
     if (ok && checking) clearMobileLoginAttempts(k);
     if (tablet && ok) {
       const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
       if (!secret) return reply({}, 503);
       const tag = createHmac("sha256",secret)
-        .update(JSON.stringify(["warehouse-tablet-v1",input.id,input.scope,person.pin_hash]))
+        .update(JSON.stringify(["warehouse-tablet-v1",input.id,input.scope,person.pin_hash ?? person.pin_lookup]))
         .digest("hex");
-      return reply({tag, verified:checking});
+      return reply({tag, verified:checking, validator:"attendance"});
     }
     return reply({ ok });
   } catch {
