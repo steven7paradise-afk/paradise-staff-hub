@@ -6,6 +6,7 @@ import { AppointmentsAdminUnlock } from "@/components/appointments-admin-unlock"
 import { resolveDrivePhotoUrl } from "@/lib/photo-url";
 import { appointmentPinKey } from "@/lib/appointment-pin-keyboard";
 import { isAppointmentWorkerDestination, type AppointmentSalonSlug } from "@/lib/appointment-salon-url";
+import { SalonMusic } from "@/components/salon-music";
 import styles from "./appointments-pin-entry.module.css";
 
 const THEME_KEY = "paradise-appointments-entry-theme";
@@ -198,6 +199,7 @@ export function AppointmentsPinEntry({ salon, pcName, onUnlock, receptionMode = 
         {selectedWorker && <button type="button" disabled={busy} onClick={() => chooseWorker(null)} className={styles.link}>Usa il PIN completo</button>}
       </form>
       </div>
+      {salon === "repubblica" && !pinOnly && <SalonMusic />}
     </div>
   </section>;
 }
