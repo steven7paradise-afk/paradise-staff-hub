@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { propose } from "@/lib/salon-music-store";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { appointmentSalonForPC, appointmentStaffLocationsForPC, appointmentsPcCookieName, appointmentsPcWorkerCookieName, appointmentsPcWorkerCookieMaxAgeSeconds, checkPCAuthorization } from "@/lib/appointments-pc-auth";
@@ -54,6 +55,13 @@ export async function POST(request: NextRequest) {
   }
   const arrivalOnly = isReceptionAtDevice && !alwaysActive && !pinOnlyAdmin && state?.status === "OUT";
   if (!alwaysActive && !pinOnlyAdmin && !arrivalOnly && (!state || !["IN", "BREAK"].includes(state.status))) return NextResponse.json({ error: "PIN corretto, ma non risulti timbrato adesso. Registra l'ingresso e riprova." }, { status: 403 });
+  if (body.musicProposal !== undefined) {
+    if (salon !== "repubblica" || arrivalOnly || request.headers.get("x-staff-music") !== "1") {
+      return NextResponse.json({error:"Proposta non disponibile per questo profilo."},{status:403});
+    }
+    clearMobileLoginAttempts(limitKey);
+    return propose(body.musicProposal, worker.id, appointmentStaffDisplayName(worker.name, worker.id));
+  }
   const needsArrivalGrant = salon === "repubblica" && (isReceptionAtDevice || pinOnlyAdmin);
   const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
   if (needsArrivalGrant && !secret) return NextResponse.json({ error: "Accesso non disponibile. Riprova più tardi." }, { status: 503 });

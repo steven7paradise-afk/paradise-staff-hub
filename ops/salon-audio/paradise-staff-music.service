@@ -1,0 +1,14 @@
+[Unit]
+Description=Staff Repubblica Sonos relay
+After=network-online.target
+[Service]
+User=paradise-sonos
+ExecStart=/usr/bin/python3 /opt/paradise-sonos/staff_music.py
+Restart=always
+RestartSec=8
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+[Install]
+WantedBy=multi-user.target

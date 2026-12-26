@@ -12,6 +12,7 @@ import { isPcCassaAllowedPath } from "@/lib/pc-cassa-access";
 import { isRepubblicaReceptionist, isReceptionArrivalAgendaPath } from "@/lib/appointment-arrival-access";
 
 function isPublicOperationalRequest(pathname: string, method: string) {
+  if (pathname === "/api/integrations/salon-audio" && method === "POST") return true; // Signed locally by the Sonos relay.
   if (pathname === "/my-staff.webmanifest" && method === "GET") return true;
   // These routes enforce their own HMAC / PC-token authentication, without login redirects.
   if (pathname === "/api/webhooks/cowlendar" && method === "POST") return true;
