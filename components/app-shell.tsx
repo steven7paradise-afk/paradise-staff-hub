@@ -29,7 +29,7 @@ import { findAppointmentPcReceptionOperator } from "@/lib/appointment-pc-recepti
 import pkg from "@/package.json";
 import { redirect } from "next/navigation";
 import { FORMER_EMPLOYEE_STATUS, formerEmployeeAccessDates } from "@/lib/former-employee";
-import { resolveSidebarLayout, type SidebarFolder } from "@/lib/sidebar-layout";
+import { organizeWorkPages, resolveSidebarLayout, type SidebarFolder } from "@/lib/sidebar-layout";
 import { cookies } from "next/headers";
 import { appointmentSalonUrl, type AppointmentSalonSlug } from "@/lib/appointment-salon-url";
 import { appointmentSalonForPC, appointmentsPcCookieName, checkPCAuthorization } from "@/lib/appointments-pc-auth";
@@ -50,8 +50,6 @@ const nav = [
   { href: "/dashboard", label: "Dashboard", iconName: "LayoutDashboard", roles: ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "MAGAZZINO", "DIPENDENTE"], section: "Generale" },
   { href: "/hub", label: "Magazzino Paradise", iconName: "PanelsTopLeft", roles: routePermissions["/hub"], section: "Planning & Saloni" },
   { href: "/my-shifts", label: "I miei turni", iconName: "CalendarDays", roles: ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "DIPENDENTE"], section: "Generale" },
-  { href: "/responsabile-di-turno", label: "Responsabile di turno", iconName: "UserRound", roles: routePermissions["/responsabile-di-turno"], section: "Generale" },
-  { href: "/programmazione-responsabile-di-turno", label: "Turni responsabili", iconName: "CalendarDays", roles: routePermissions["/programmazione-responsabile-di-turno"], section: "Generale" },
   { href: "/tasks", label: "Task", iconName: "CheckSquare", roles: ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "DIPENDENTE"], section: "Generale" },
   { href: "/premio-risultato", label: "Premio di risultato", iconName: "Award", roles: ["ZERO", "SUPER_ADMIN", "ADMIN"], section: "Generale" },
   { href: "/notifications", label: "Comunicazioni", iconName: "Bell", roles: ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "DIPENDENTE"], section: "Generale" },
@@ -64,14 +62,12 @@ const nav = [
   { href: "/conversioni", label: "Conversioni", iconName: "ArrowLeftRight", roles: routePermissions["/orders"], section: "Planning & Saloni" },
   { href: "/shopify-orders", label: "Ordini Shopify", iconName: "Store", roles: routePermissions["/shopify-orders"], section: "Planning & Saloni" },
   { href: "/shipping", label: "Spedizioni", iconName: "Truck", roles: routePermissions["/shipping"], section: "Planning & Saloni" },
-  { href: "/barcode-labels", label: "Etichette barcode", iconName: "Barcode", roles: routePermissions["/barcode-labels"], section: "Planning & Saloni" },
   { href: "/appointments", label: "Appuntamenti", iconName: "CalendarDays", roles: ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE"], section: "Planning & Saloni" },
-  { href: "/consulenza-online", label: "Consulenza Online", iconName: "Video", roles: ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE"], section: "Planning & Saloni" },
-  { href: "/cash", label: "Cassa", iconName: "DollarSign", roles: ["ZERO", "SUPER_ADMIN", "ADMIN"], section: "Planning & Saloni" },
+  { href: "/cash", label: "Cassa", iconName: "DollarSign", roles: ["ZERO", "SUPER_ADMIN", "ADMIN"], section: "Amministrativo" },
   { href: "/cassa-live", label: "Terminale POS", iconName: "CashRegister", roles: routePermissions["/cassa-live"], section: "Planning & Saloni" },
   { href: "/invoices", label: "Fatture", iconName: "ReceiptText", roles: ["ZERO", "SUPER_ADMIN", "ADMIN"], section: "Planning & Saloni" },
   { href: "/refunds", label: "Rimborsi", iconName: "RotateCcw", roles: ["ZERO", "SUPER_ADMIN", "ADMIN"], section: "Planning & Saloni" },
-  { href: "/client-control", label: "Controllo Cliente", iconName: "BarChart3", roles: ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE"], section: "Planning & Saloni" },
+  { href: "/client-control", label: "Controllo Cliente", iconName: "BarChart3", roles: ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE"], section: "Assistenza Cliente" },
   { href: "/fine-giornata", label: "Fine giornata", iconName: "ClipboardCheck", roles: ["ZERO", "SUPER_ADMIN", "ADMIN"], section: "Planning & Saloni" },
   { href: "/tables", label: "Tabelle", iconName: "Table2", roles: ["ZERO", "SUPER_ADMIN", "ADMIN", "DIPENDENTE"], section: "Planning & Saloni" },
   { href: "/tablet-clock", label: "Tablet Clock", iconName: "Smartphone", roles: routePermissions["/tablet-clock"], section: "Planning & Saloni" },
@@ -80,7 +76,6 @@ const nav = [
 
   // Section: Gestione Staff
   { href: "/staff", label: "Staff Paradise", iconName: "Users", roles: ["ZERO", "SUPER_ADMIN", "ADMIN"], section: "Gestione Staff" },
-  { href: "/recruitment", label: "Talent System", iconName: "UserPlus", roles: ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE"], section: "Gestione Staff" },
   { href: "/attendance", label: "Timbrature", iconName: "CalendarCheck", roles: ["ZERO", "SUPER_ADMIN", "ADMIN"], section: "Gestione Staff" },
   { href: "/registro-giornaliero", label: "Registro giornaliero", iconName: "CalendarCheck", roles: ["SUPER_ADMIN"], section: "Generale" },
   { href: "/work-hours", label: "Ore staff", iconName: "Calculator", roles: ["ZERO", "SUPER_ADMIN", "ADMIN"], section: "Gestione Staff" },
@@ -276,7 +271,6 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
 
   const userHasSocialAccess = currentUser?.mansione?.toLowerCase().includes("social");
   const userHasAppointmentsAccess = currentUser?.mansione?.toLowerCase().includes("assistenza");
-  const userHasOnlineConsultationsAccess = currentUser?.mansione?.toLowerCase().includes("assistenza");
   const userHasTaskAccess = hasTaskAccess(currentRole, currentUser?.mansione, currentUser?.location?.name);
   const tablesAccess = normalizeAssistanceTablesAccess(tablesAccessSetting?.value);
   const userHasTablesAccess = canUseAssistanceTables(currentRole, currentUser?.mansione, session?.user?.id, tablesAccess);
@@ -319,21 +313,6 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
     const sectionIndex = preferredSection >= 0 ? preferredSection : 0;
     sidebarConfig = sidebarConfig.map((section, index) => index === sectionIndex
       ? { ...section, routes: [...section.routes, "/fine-giornata"] }
-      : section);
-  }
-  if (
-    ["ZERO", "SUPER_ADMIN", "ADMIN"].includes(currentRole)
-    && sidebarConfig
-    && !sidebarConfig.some((section) => section.routes.includes("/barcode-labels"))
-  ) {
-    const preferredSection = sidebarConfig.findIndex((section) =>
-      section.id === "planning"
-      || section.title.toLowerCase().includes("planning")
-      || section.routes.includes("/orders")
-    );
-    const sectionIndex = preferredSection >= 0 ? preferredSection : 0;
-    sidebarConfig = sidebarConfig.map((section, index) => index === sectionIndex
-      ? { ...section, routes: [...section.routes, "/barcode-labels"] }
       : section);
   }
   if (canSeeReviews && sidebarConfig?.length && !sidebarConfig.some(section => section.routes.includes("/reviews"))) {
@@ -398,9 +377,6 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
         ...(userHasAppointmentsAccess ? [
           { href: "/appointments", label: "Appuntamenti", iconName: "CalendarDays", roles: ["DIPENDENTE"] as Role[], section: "Planning & Saloni" }
         ] : []),
-        ...(userHasOnlineConsultationsAccess ? [
-          { href: "/consulenza-online", label: "Consulenza Online", iconName: "Video", roles: ["DIPENDENTE"] as Role[], section: "Planning & Saloni" }
-        ] : []),
         ...(userHasTablesAccess ? [tablesNavItem] : []),
       ]
     : baseItems;
@@ -431,7 +407,7 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
     section: item.section,
     badge: item.href === "/requests" ? requestActions : undefined,
   }));
-  let effectiveSidebarConfig = sidebarConfig;
+  let effectiveSidebarConfig = sidebarConfig && organizeWorkPages(sidebarConfig);
   if (currentRole !== "SUPER_ADMIN") sidebarItems = sidebarItems.filter(item => item.href !== "/registro-giornaliero");
   if (isFormerEmployee) {
     sidebarItems = sidebarItems.filter((item) => item.href === "/documents");

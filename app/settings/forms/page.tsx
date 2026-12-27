@@ -44,6 +44,7 @@ export default async function SettingsFormsPage(props: { searchParams: Promise<{
   // Fetch all templates, locations, responses, and active users
   const [forms, locations, responses, users, visibilitySetting] = await Promise.all([
     prisma.serviceForm.findMany({
+      where: { NOT: { name: { contains: "candidatura", mode: "insensitive" } } },
       orderBy: { created_at: "desc" },
     }).catch((error) => {
       console.error("Forms list unavailable:", error);

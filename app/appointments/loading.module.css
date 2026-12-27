@@ -1,8 +1,8 @@
 .screen {
-  --loading-canvas: #fff;
+  --loading-canvas: #f5f4f6;
   --loading-surface: #fff;
   --loading-line: #ece5e8;
-  --loading-placeholder: #f1edef;
+  --loading-placeholder: #f6e8ef;
   --loading-muted: #6d6067;
   min-height: 100dvh;
   background: var(--loading-canvas);
@@ -56,7 +56,7 @@
 @media (min-width: 1280px) {
   .mobileHeader { display: none; }
   .main { margin-left: 88px; padding: 116px 64px 32px; }
-  .rail { position: fixed; inset: 8px auto 8px 8px; width: 72px; display: flex; flex-direction: column; align-items: center; gap: 32px; padding-top: 56px; border: 1px solid #5c394b; border-radius: 18px; background: #28151e; }
+  .rail { position: fixed; inset: 8px auto 8px 8px; width: 72px; display: flex; flex-direction: column; align-items: center; gap: 32px; padding-top: 56px; border: 1px solid #5c394b; border-radius: 18px; background: #101012; }
   .rail span { width: 20px; height: 20px; border-radius: 6px; background: #5c394b; }
   .rail .monogram { width: 40px; height: 40px; background: #fff7fa; border-radius: 10px; }
 }

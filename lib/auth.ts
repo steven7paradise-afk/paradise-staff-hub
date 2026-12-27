@@ -20,6 +20,7 @@ function isPublicOperationalRequest(pathname: string, method: string) {
   if (pathname === "/api/appointments/events" && method === "GET") return true;
   if (pathname === "/my-staff/link") return true;
   if (pathname === "/my-staff" || pathname === "/my-staff/") return true;
+  if (pathname === "/primo-accesso") return true;
   if (pathname === "/login" || pathname === "/login/") return true;
   if (pathname.startsWith("/api/auth/")) return true;
   if (pathname.startsWith("/api/mobile/")) return true;
@@ -80,7 +81,7 @@ export const authConfig = {
         if (pin) {
           if (!/^\d{4,6}$/.test(pin)) return null;
           const user = await prisma.user.findUnique({ where: { pin_lookup: pinLookup(pin) } });
-          if (!user?.active || !user.pin_hash) return null;
+          if (!user?.active || !user.pin_hash || user.password_hash.startsWith("invite:")) return null;
           if (user.employee_status === FORMER_EMPLOYEE_STATUS && !hasFormerEmployeeDocumentAccess(user.workforce_data, user.last_edited_at)) return null;
           if (!await bcrypt.compare(pin, user.pin_hash)) return null;
           return { id: user.id, name: user.name, email: user.email, role: user.role, sedeId: user.sede_id, mansione: user.mansione };

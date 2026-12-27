@@ -41,7 +41,7 @@ type DesktopSidebarNavProps = {
   directionSidebar?: boolean;
 };
 
-const directionShortcuts = ["/dashboard", "/appointments", "/client-control", "/cash"];
+const directionShortcuts = ["/dashboard", "/appointments"];
 
 function normalizeSearch(value: string) {
   return value.trim().toLocaleLowerCase("it").normalize("NFD").replace(/\p{Diacritic}/gu, "");

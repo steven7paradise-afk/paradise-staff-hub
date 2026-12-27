@@ -421,12 +421,13 @@ export default async function AppointmentsPage({
 
   const corsoTeamOptions = [...cowlendarTeamOptionsByName.values()].sort((a, b) => a.name.localeCompare(b.name, "it"));
 
-  const [shopifyOrderNames, statusSetting, botUpdateSetting, teamOverrideSetting, rawSheetStatusOverrides, officeNoteSettings] = await Promise.all([
-    Promise.resolve(new Map(safeBookings.filter(b => b.order_id && b.archiveOrderName).map(b => [String(b.order_id), String(b.archiveOrderName)]))),
-    prisma.setting.findUnique({ where: { key: "appointment_status_overrides" } }).catch(() => null),
-    prisma.setting.findUnique({ where: { key: "appointment_bot_updates" } }).catch(() => null),
-    prisma.setting.findUnique({ where: { key: "appointment_team_overrides" } }).catch(() => null),
-    Promise.resolve(archive.sheets),
+  const shopifyOrderNames = new Map(safeBookings.filter(b => b.order_id && b.archiveOrderName).map(b => [String(b.order_id), String(b.archiveOrderName)] as const));
+  const rawSheetStatusOverrides = archive.sheets;
+  const [overrides, officeNoteSettings] = await Promise.all([
+    prisma.setting.findMany({
+      where: { key: { in: ["appointment_status_overrides", "appointment_bot_updates", "appointment_team_overrides"] } },
+      select: { key: true, value: true },
+    }),
     prisma.setting.findMany({
       where: {
         key: {
@@ -437,6 +438,9 @@ export default async function AppointmentsPage({
     }).catch(() => []),
   ]);
 
+  const statusSetting = overrides.find(row => row.key === "appointment_status_overrides");
+  const botUpdateSetting = overrides.find(row => row.key === "appointment_bot_updates");
+  const teamOverrideSetting = overrides.find(row => row.key === "appointment_team_overrides");
   const officeNotes = new Map<string, string>();
   for (const setting of officeNoteSettings) {
     const bookingId = setting.key.slice("appointment_office_note:".length);

@@ -1,4 +1,5 @@
 "use client";
+import { EmployeeInvite } from "./employee-invite";
 import { departments, DepartmentKey } from "@/lib/mcp/schemas";
 import "./contract-history.css";
 
@@ -134,6 +135,7 @@ export function EmployeeManager({ initialEmployees, locations }: { initialEmploy
   const [pin, setPin] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
+  const [inviteUrl, setInviteUrl] = useState("");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [photoUploadingId, setPhotoUploadingId] = useState<string | null>(null);
@@ -287,6 +289,7 @@ export function EmployeeManager({ initialEmployees, locations }: { initialEmploy
     setPin("");
     setPassword("");
     setPasswordConfirmation("");
+    setInviteUrl("");
     setMessage("");
 
     const mansioniPresets = ["hairstyle", "videomaker", "sito web", "magazzino", "grafico", "parrucchiera", "estetista", "receptionist"];
@@ -300,6 +303,7 @@ export function EmployeeManager({ initialEmployees, locations }: { initialEmploy
     setPin("");
     setPassword("");
     setPasswordConfirmation("");
+    setInviteUrl("");
     setMessage("");
     setCustomMansioneEdit(false);
   }
@@ -378,9 +382,10 @@ export function EmployeeManager({ initialEmployees, locations }: { initialEmploy
         creating ? [...current, updated].sort((a, b) => a.name.localeCompare(b.name)) : current.map((item) => (item.id === updated.id ? updated : item)),
       );
       const emailText = data.emailStatus?.skipped
-        ? " Email non inviata: configura provider email o invia credenziali manualmente."
-        : " Email con password provvisoria e PIN inviata al lavoratore.";
-      setMessage(creating ? `Utente creato. PIN/password provvisori generati.${emailText}` : "Utente salvato. PIN personale attivo per il tablet.");
+        ? "Email non inviata. " + (data.generatedPin ? "PIN personale per il tablet " + data.generatedPin : "")
+        : "Invito personale inviato via email.";
+      setInviteUrl(creating ? data.activationUrl || "" : "");
+      setMessage(creating ? "Utente creato. " + emailText : "Utente salvato. PIN personale attivo per il tablet.");
       setEditing(updated);
       setCreating(false);
       setPin("");
@@ -663,6 +668,7 @@ export function EmployeeManager({ initialEmployees, locations }: { initialEmploy
             {message && (
               <div className="p-4 text-sm font-semibold text-rose-800 bg-[#fcf5f6] rounded-2xl border border-rose-200 animate-in fade-in">
                 {message}
+                {inviteUrl && <EmployeeInvite url={inviteUrl} />}
               </div>
             )}
             {errorMsg && (

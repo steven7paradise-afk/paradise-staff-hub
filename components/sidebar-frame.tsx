@@ -25,6 +25,7 @@ export function SidebarFrame({
   hideDesktopSidebar?: boolean;
   directionSidebar?: boolean;
 }) {
+  const [animateSidebar, setAnimateSidebar] = useState(false);
   const [collapsed, setCollapsed] = useState(!directionSidebar);
   const [isTablet, setIsTablet] = useState(false);
   const pathname = usePathname();
@@ -41,6 +42,7 @@ export function SidebarFrame({
     if (forceCollapsed) return;
 
     const expandSidebar = () => {
+      setAnimateSidebar(true);
       setCollapsed(false);
       window.localStorage.setItem(preferenceKey, "0");
     };
@@ -50,6 +52,7 @@ export function SidebarFrame({
   }, [forceCollapsed, preferenceKey]);
 
   const toggleCollapsed = () => {
+    setAnimateSidebar(true);
     setCollapsed((value) => {
       const nextValue = !value;
       window.localStorage.setItem(preferenceKey, nextValue ? "1" : "0");
@@ -97,6 +100,7 @@ export function SidebarFrame({
         className={cn(
           "app-liquid-sidebar relative transition-[width,background-color] duration-300 xl:fixed xl:bottom-0 xl:left-0 xl:top-0 xl:z-40 xl:h-screen xl:overflow-visible",
           directionSidebar && styles.frame,
+          !animateSidebar && "!transition-none",
           directionSidebar && forceCollapsed && styles.fixedRail,
           hideDesktopSidebar && "xl:hidden",
           isCollapsed
@@ -121,7 +125,7 @@ export function SidebarFrame({
         ) : null}
         {aside}
       </div>
-      <div className={cn("min-w-0 transition-[margin-left] duration-300 xl:h-screen xl:overflow-hidden", directionSidebar && styles.content, hideDesktopSidebar ? "xl:ml-0" : isCollapsed ? "xl:ml-[88px]" : "xl:ml-[264px]")}>
+      <div className={cn("min-w-0 transition-[margin-left] duration-300 xl:h-screen xl:overflow-hidden", directionSidebar && styles.content, !animateSidebar && "!transition-none", hideDesktopSidebar ? "xl:ml-0" : isCollapsed ? "xl:ml-[88px]" : "xl:ml-[264px]")}>
         <div className="xl:flex xl:h-screen xl:flex-col">
           <div className={cn(
             "app-content-surface flex-1 overflow-hidden border-0 shadow-none xl:flex xl:flex-col",

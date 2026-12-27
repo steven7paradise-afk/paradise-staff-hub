@@ -1,5 +1,12 @@
 import { isSidebarIconName } from "./sidebar-icons";
 
+const retiredPages = ["/recruitment", "/consulenza-online", "/barcode-labels", "/programmazione-responsabile-di-turno", "/responsabile-di-turno"];
+
+export function isActiveStaffPage(route: string) {
+  const path = route.split(/[?#]/)[0];
+  return !retiredPages.some(page => path === page || path.startsWith(page + "/"));
+}
+
 export type SidebarArea = "LAVORO" | "PERSONALE";
 
 export type SidebarFolder = {
@@ -38,7 +45,7 @@ export function normalizeSidebarFolders(value: unknown): SidebarFolder[] {
     .map((folder, index) => ({
       id: typeof folder.id === "string" ? folder.id : `folder-${index}`,
       title: typeof folder.title === "string" ? folder.title : "Menu",
-      routes: Array.isArray(folder.routes) ? folder.routes.filter((route): route is string => typeof route === "string") : [],
+      routes: Array.isArray(folder.routes) ? folder.routes.filter((route): route is string => typeof route === "string" && isActiveStaffPage(route)) : [],
       labels: folder.labels && typeof folder.labels === "object" && !Array.isArray(folder.labels)
         ? Object.fromEntries(Object.entries(folder.labels).filter(([, label]) => typeof label === "string")) as Record<string, string>
         : {},
@@ -70,4 +77,27 @@ export function resolveSidebarLayout(
     : targets[role];
 
   return normalizeSidebarFolders(targetLayout ?? raw.default);
+}
+
+export function organizeWorkPages(folders: SidebarFolder[]): SidebarFolder[] {
+  if (folders.some(f => f.id === "pc-cassa" || f.id === "ex-dipendente")) return folders;
+  let result = folders;
+  for (const [route, title, id, match] of [
+    ["/client-control", "Assistenza Cliente", "assistenza-cliente", /^assistenza client[ei]$/i],
+    ["/cash", "Amministrativo", "amministrativo", /^(amministrativo|amministrazione)$/i],
+  ] as const) {
+    const source = result.find(f => f.routes.includes(route));
+    if (!source) continue;
+    const target = result.find(f => f.area !== "PERSONALE" && match.test(f.title.trim()));
+    const destination = target ?? { id: "staff-" + id, title, routes: [], area: "LAVORO" as const };
+    result = (target ? result : [...result, destination]).map(f => {
+      if (f === destination) return {
+        ...f, routes: [...f.routes.filter(r => r !== route), route],
+        labels: { ...f.labels, ...source.labels?.[route] && { [route]: source.labels[route] } },
+        icons: { ...f.icons, ...source.icons?.[route] && { [route]: source.icons[route] } },
+      };
+      return f.routes.includes(route) ? { ...f, routes: f.routes.filter(r => r !== route) } : f;
+    });
+  }
+  return result;
 }

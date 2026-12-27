@@ -21,8 +21,6 @@ export const routePermissions: Record<string, Role[]> = {
   "/hub": ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "MAGAZZINO", "DIPENDENTE"],
   "/magazzino": ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "MAGAZZINO"],
   "/my-shifts": ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "DIPENDENTE"],
-  "/responsabile-di-turno": ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE"],
-  "/programmazione-responsabile-di-turno": ["ZERO", "SUPER_ADMIN", "ADMIN"],
   "/tasks": ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "MAGAZZINO", "DIPENDENTE"],
   "/premio-risultato": ["ZERO", "SUPER_ADMIN", "ADMIN"],
   "/employees": ["ZERO", "SUPER_ADMIN", "ADMIN"],
@@ -56,7 +54,6 @@ export const routePermissions: Record<string, Role[]> = {
   "/rimborsi": ["ZERO", "SUPER_ADMIN", "ADMIN"],
   "/client-control": ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE"],
   "/fine-giornata": ["ZERO", "SUPER_ADMIN", "ADMIN"],
-  "/recruitment": ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE"],
   "/staff": ["ZERO", "SUPER_ADMIN", "ADMIN"],
   "/notifications": ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "DIPENDENTE"],
   "/email": ["ZERO", "SUPER_ADMIN", "ADMIN"],
@@ -82,7 +79,7 @@ export function defaultEditRolesForPath(pathname: string): Role[] {
   if (pathname === "/magazzino") return ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "MAGAZZINO"];
   if (pathname === "/social-calendar") return ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "DIPENDENTE"];
   if (pathname === "/shipping") return ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "MAGAZZINO"];
-  if (pathname === "/orders" || pathname === "/conversioni" || pathname === "/shopify-orders" || pathname === "/recruitment") return ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE"];
+  if (pathname === "/orders" || pathname === "/conversioni" || pathname === "/shopify-orders") return ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE"];
   if (pathname === "/settings/tables" || pathname === "/settings/planning" || pathname === "/settings/forms" || pathname === "/settings/nfc") return ["ZERO", "SUPER_ADMIN", "ADMIN"];
   if (pathname.startsWith("/settings")) return ["ZERO"];
   return ["ZERO", "SUPER_ADMIN", "ADMIN"];
@@ -96,8 +93,6 @@ const legacyAccessRouteMap: Record<string, string> = {
   "paradise hub": "/hub",
   "i miei turni": "/my-shifts",
   turni: "/my-shifts",
-  "responsabile di turno": "/responsabile-di-turno",
-  "programmazione responsabile di turno": "/programmazione-responsabile-di-turno",
   task: "/tasks",
   documenti: "/documents",
   planning: "/schedules",
@@ -134,8 +129,6 @@ const legacyAccessRouteMap: Record<string, string> = {
   "moduli operativi": "/service-forms",
   "staff paradise": "/staff",
   staff: "/staff",
-  recruitment: "/recruitment",
-  "talent system": "/recruitment",
   timbrature: "/attendance",
   presenze: "/attendance",
   "ore staff": "/work-hours",
@@ -358,10 +351,6 @@ export function canEdit(pathname: string, role?: Role, mansione?: string, access
 
   if (pathname === "/shipping" || pathname.startsWith("/shipping/")) {
     return ["ADMIN", "RESPONSABILE", "MAGAZZINO"].includes(role);
-  }
-
-  if (pathname === "/recruitment" || pathname.startsWith("/recruitment/")) {
-    return ["ADMIN", "RESPONSABILE"].includes(role);
   }
 
   return ["ADMIN"].includes(role);

@@ -97,7 +97,7 @@ function cleanPath(value: unknown) {
   const pathname = typeof value === "string" ? value.trim() : "";
   const allowed = [
     "/appointments", "/service-forms", "/orders", "/conversioni", "/shopify-orders", "/client-control",
-    "/cassa-live", "/cash", "/invoices", "/refunds", "/recruitment", "/shipping",
+    "/cassa-live", "/cash", "/invoices", "/refunds", "/shipping",
     "/service-notes", "/tasks", "/requests", "/notifications", "/profile",
   ];
   return allowed.some((item) => pathname === item || pathname.startsWith(`${item}/`)) ? pathname : "/appointments";

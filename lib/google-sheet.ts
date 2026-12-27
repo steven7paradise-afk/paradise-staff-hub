@@ -616,7 +616,6 @@ export async function backupDatabaseToGoogleSheet() {
     { tab: "Backup Branding", rows: await prisma.brandingSetting.findMany() },
     { tab: "Backup EmailSettings", rows: await prisma.emailSetting.findMany() },
     { tab: "Backup SheetSettings", rows: await prisma.googleSheetSetting.findMany() },
-    { tab: "Backup Candidates", rows: await prisma.candidate.findMany({ orderBy: { created_at: "asc" } }) },
     { tab: "Backup SocialPosts", rows: await prisma.socialPost.findMany({ orderBy: { created_at: "asc" } }) },
     { tab: "Backup OrderCache", rows: await prisma.shopifyOrderCache.findMany({ orderBy: { created_at: "asc" } }) },
     { tab: "Backup OrderComments", rows: await prisma.shopifyOrderComment.findMany({ orderBy: { created_at: "asc" } }) },

@@ -731,7 +731,6 @@ export function StaffFormsViewer({
     const category = form.category.toUpperCase().trim();
     return name !== "FOTO ORDINI" && !(category === "FOTO" && name.includes("FOTO"));
   });
-  const candidaturaForm = visibleForms.find(f => f.name.toUpperCase().includes("CANDIDATURA"));
   const orderForm = visibleForms.find(f => {
     const name = f.name.toUpperCase();
     const category = f.category.toUpperCase();
@@ -741,7 +740,7 @@ export function StaffFormsViewer({
   const italianInvoiceForm = visibleForms.find(f => f.name.toUpperCase().includes("FATTURA") || f.category.toUpperCase().includes("FATTUR"));
   const clientControlForm = visibleForms.find(f => f.name.toUpperCase().includes("CONTROLLO CLIENTE") || f.category.toUpperCase().includes("QUALITA"));
   const refundForm = visibleForms.find(f => f.name.toUpperCase().includes("RIMBORSO") || f.category.toUpperCase().includes("AMMINIST"));
-  const primaryFormIds = new Set([orderForm?.id, candidaturaForm?.id, cashClosingForm?.id, italianInvoiceForm?.id, clientControlForm?.id, refundForm?.id].filter(Boolean));
+  const primaryFormIds = new Set([orderForm?.id, cashClosingForm?.id, italianInvoiceForm?.id, clientControlForm?.id, refundForm?.id].filter(Boolean));
   const regularForms = visibleForms.filter((form) => !primaryFormIds.has(form.id));
   const participaField = selectedForm?.fields.find(f => f.label.toUpperCase().includes("PARTICIPA"));
   const participaValue = participaField ? answers[participaField.id] : "";
@@ -1571,23 +1570,6 @@ export function StaffFormsViewer({
             </button>
           )}
 
-          {/* Card: Candidatura */}
-          {candidaturaForm && (
-            <button
-              type="button"
-              onClick={() => handleOpenForm(candidaturaForm)}
-              className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-[#F49AC2]/35 bg-gradient-to-br from-[#F49AC2] to-[#FFD0E4] p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-              style={{ boxShadow: "0 10px 30px rgba(247,161,196,0.15)" }}
-            >
-              <div className="grid size-24 place-items-center rounded-[30px] bg-black/20 shadow-inner">
-                <UserPlus className="size-14 text-white" />
-              </div>
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#76274e] opacity-80">GENERALE</p>
-                <h2 className="mt-1 text-xl font-black text-[#2b1020] leading-tight">Candidatura</h2>
-              </div>
-            </button>
-          )}
 
           {/* Card: Rimborso */}
           {refundForm && (

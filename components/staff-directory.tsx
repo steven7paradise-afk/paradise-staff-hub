@@ -1,4 +1,5 @@
 "use client";
+import { EmployeeInvite } from "./employee-invite";
 import { departments } from "@/lib/mcp/schemas";
 import "./contract-history.css";
 import { PROFESSIONAL_LEVELS, readProfessionalLevel, type ProfessionalLevel } from "@/lib/professional-level";
@@ -380,6 +381,7 @@ export function StaffDirectory({
   const [contractDecisionError, setContractDecisionError] = useState("");
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newEmployeeForm, setNewEmployeeForm] = useState<Partial<Employee> | null>(null);
+  const [inviteUrl, setInviteUrl] = useState("");
   const [creationMessage, setCreationMessage] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
@@ -932,12 +934,6 @@ export function StaffDirectory({
       return;
     }
 
-    if (passwordInput && passwordInput.length < 8) {
-      setErrorMsg("La password deve contenere almeno 8 caratteri.");
-      setSubmitting(false);
-      return;
-    }
-
     try {
       const response = await fetch("/api/employees", {
         method: "POST",
@@ -964,7 +960,6 @@ export function StaffDirectory({
           hrNotes: newEmployeeForm.hrNotes || undefined,
           iban: newEmployeeForm.iban || undefined,
           pin: pinInput || undefined,
-          password: passwordInput || undefined
         })
       });
 
@@ -1007,13 +1002,10 @@ export function StaffDirectory({
       setStaff((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
       
       const emailText = data.emailStatus?.skipped
-        ? " Email NON inviata: configura provider email o invia credenziali manualmente."
-        : " Email con credenziali inviata al dipendente.";
-      const notificationText = data.notificationStatus?.sent === false
-        ? " Notifica interna non inviata: controlla il servizio notifiche."
-        : " Notifica interna inviata.";
-        
-      setCreationMessage(`Dipendente creato con successo! PIN: ${pinInput || "generato automaticamente"} e password provvisoria generata. ${emailText}${notificationText}`);
+        ? "Email non inviata. " + (data.generatedPin ? "PIN personale per il tablet " + data.generatedPin : "")
+        : "Invito personale inviato via email.";
+      setInviteUrl(data.activationUrl || "");
+      setCreationMessage(emailText);
       setNewEmployeeForm(null);
       setPinInput("");
       setPinConfirmInput("");
@@ -2365,12 +2357,6 @@ export function StaffDirectory({
             >
               <SlidersHorizontal className="size-4" /> Filtri
             </button>
-            <Link
-              href="/recruitment"
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-[#eadde4] bg-white px-4 text-xs font-bold text-neutral-700 transition hover:border-[#d96b94] hover:text-[#a73568] dark:border-white/10 dark:bg-neutral-900 dark:text-white"
-            >
-              <UserPlus className="size-4" /> Candidati
-            </Link>
             {canManageContractRenewals ? <Link href="/staff/riepilogo" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-[#eadde4] bg-white px-4 text-xs font-bold text-neutral-700 hover:text-[#a73568] dark:border-white/10 dark:bg-neutral-900 dark:text-white"><ClipboardList className="size-4" /> Riepilogo presenze</Link> : null}
             <Button
               type="button"
@@ -2698,13 +2684,14 @@ export function StaffDirectory({
       {/* SUCCESS CREATION BANNER */}
       {creationMessage && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-md animate-in fade-in duration-200">
-          <Card className="w-full max-w-md p-6 border border-emerald-100 dark:border-emerald-900 bg-white dark:bg-neutral-900 shadow-luxury text-center space-y-4 rounded-[30px]">
+          <Card className="max-h-[92dvh] overflow-y-auto w-full max-w-md p-6 border border-emerald-100 dark:border-emerald-900 bg-white dark:bg-neutral-900 shadow-luxury text-center space-y-4 rounded-[30px]">
             <div className="size-12 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto text-emerald-500">
               <CheckCircle className="size-6" />
             </div>
             <h3 className="text-lg font-bold text-neutral-800 dark:text-white">Dipendente Creato!</h3>
             <p className="text-sm text-neutral-600 dark:text-neutral-300">{creationMessage}</p>
-            <Button onClick={() => setCreationMessage("")} className="bg-neutral-800 text-white w-full">
+            {inviteUrl && <EmployeeInvite url={inviteUrl} />}
+            <Button onClick={() => { setCreationMessage(""); setInviteUrl(""); }} className="bg-neutral-800 text-white w-full">
               Chiudi
             </Button>
           </Card>
@@ -2890,10 +2877,7 @@ export function StaffDirectory({
                       <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#a33a70]">Conferma PIN</span>
                       <Field inputMode="numeric" autoComplete="off" value={pinConfirmInput} onChange={(e) => setPinConfirmInput(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Ripeti il PIN" maxLength={6} />
                     </label>
-                    <label className="space-y-1.5">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#a33a70]">Password provvisoria</span>
-                      <Field type="password" autoComplete="new-password" value={passwordInput} onChange={(e) => setPasswordInput(e.target.value)} placeholder="Genera automaticamente" />
-                    </label>
+                    <p className="text-sm text-neutral-600 dark:text-neutral-300">Il primo accesso richiede l’invito personale e il cambio della password provvisoria.</p>
                   </div>
                 </section>
 

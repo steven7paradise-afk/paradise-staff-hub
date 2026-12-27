@@ -17,7 +17,7 @@ import { combinedWorkerServiceNote, reconcileWorkerServices, orderedServiceStaff
 import { AppointmentWorkerConfirmation } from "./appointment-worker-confirmation";
 import { isPastCompletedAppointment, hasRecentWorkerConfirmation, rememberWorkerConfirmation, workerConfirmationSessionStorage } from "@/lib/appointment-worker-confirmation";
 
-import { useEffect, useMemo, useRef, useState, startTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { AppointmentsLiveRefresh } from "./appointments-live-refresh";
 import { AppointmentNoteDisclosure } from "./appointment-note-disclosure";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -1290,7 +1290,7 @@ export function AppointmentsBrowser({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isRefreshing, startTransition] = useTransition();
   const [liveCustomerUpdates, setLiveCustomerUpdates] = useState<
     Record<string, CustomerArrivalUpdate>
   >(() =>
@@ -1381,7 +1381,6 @@ export function AppointmentsBrowser({
       const base = navigationBasePath || appointmentSalonUrl(initialSalon === "tutti" ? null : initialSalon);
       router.replace(params.size ? `${base}?${params.toString()}` : base, { scroll: false });
     }
-    setIsRefreshing(false);
   }, [initialSalon, navigationBasePath, repubblicaBoard, router, searchParams]);
 
   useEffect(() => {
@@ -1709,7 +1708,6 @@ export function AppointmentsBrowser({
     const base = navigationBasePath || appointmentSalonUrl(targetSalon === "tutti" ? null : targetSalon);
     const target = `${base}?${params.toString()}`;
     if (repubblicaBoard && !options?.forceRefresh && target === `${window.location.pathname}${window.location.search}`) return;
-    setIsRefreshing(true);
     startTransition(() => {
       if (options?.replace) router.replace(target, { scroll: false });
       else router.push(target, { scroll: false });
@@ -2016,6 +2014,8 @@ export function AppointmentsBrowser({
     message: "",
     type: "success",
   });
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
   function showPushToast(title: string, message: string, type: "success" | "error" = "success") {
     setToastNotification({
       show: true,
@@ -2034,7 +2034,8 @@ export function AppointmentsBrowser({
       }
     }
 
-    setTimeout(() => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => {
       setToastNotification((prev) => ({ ...prev, show: false }));
     }, 4000);
   }
@@ -5183,15 +5184,23 @@ export function AppointmentsBrowser({
             boardStatusMenu || signModalOpen || isRefreshing)}
         />
       ) : null}
-      {/* Floating Push Toast Notification Banner */}
+      <AgendaActivity message={
+        clientControlSubmitting ? "Salvataggio scheda…" :
+        submittingComment ? "Salvataggio nota…" :
+        savingTeamIds.size ? "Aggiornamento personale…" :
+        savingStatusIds.size ? "Aggiornamento stato…" :
+        clientControlOpen && clientControlLoading ? "Caricamento scheda cliente…" :
+        selectedBooking && loadingComments ? "Caricamento note…" :
+        isRefreshing ? "Aggiornamento agenda…" : ""
+      } />
       {toastNotification.show && (
         <div
           role={toastNotification.type === "error" ? "alert" : "status"}
           aria-live={toastNotification.type === "error" ? "assertive" : "polite"}
-          className={`fixed right-4 top-4 z-[200] flex max-w-[calc(100vw-2rem)] items-center gap-2.5 rounded-xl border px-3 py-2.5 text-white shadow-[0_14px_35px_rgba(0,0,0,0.22)] animate-in fade-in slide-in-from-top-3 duration-300 sm:right-6 ${
+          className={`agenda-result fixed right-4 top-4 z-[200] flex max-w-[calc(100vw-2rem)] items-center gap-2.5 rounded-xl border px-3 py-2.5 text-white shadow-[0_14px_35px_rgba(0,0,0,0.22)] animate-in fade-in slide-in-from-top-3 duration-300 sm:right-6 ${
             toastNotification.type === "success"
-              ? "border-emerald-400 bg-[#059669]"
-              : "border-red-400 bg-red-600"
+              ? "border-[#57354a] bg-[#271b24]"
+              : "border-red-400 bg-red-800"
           }`}
         >
           <div className="grid size-7 shrink-0 place-items-center rounded-lg bg-white/20">
@@ -5213,7 +5222,7 @@ export function AppointmentsBrowser({
       )}
 
       {clientControlOpen ? (
-        <div className="fixed inset-0 z-[120] isolate bg-white text-[#171717]">
+        <div className="agenda-client fixed inset-0 z-[120] isolate bg-white text-[#171717]">
           <div
             className="relative z-10 flex h-dvh w-full flex-col overflow-hidden bg-white"
             onBlurCapture={() => scheduleClientControlDraft(clientControlFormRef.current)}
@@ -5228,7 +5237,7 @@ export function AppointmentsBrowser({
                 </div>
               )}
               {/* Riepilogo ordinato della card appuntamento (Compact Official View) */}
-              <section className="overflow-hidden rounded-[22px] border border-[#DDE2E7] bg-white shadow-[0_8px_30px_rgba(15,23,42,0.06)]">
+              <section className="agenda-summary overflow-hidden rounded-[22px] border border-[#DDE2E7] bg-white shadow-[0_8px_30px_rgba(15,23,42,0.06)]">
                 <div className="flex flex-col gap-2 border-b border-[#E5E7EB] bg-[#F8FAFC] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                   <div className="flex items-center gap-3">
                     <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#334155] text-white shadow-md">
@@ -5237,7 +5246,7 @@ export function AppointmentsBrowser({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-[8px] font-semibold uppercase tracking-[0.24em] text-[#334155] bg-[#F8FAFC] border border-[#DDE2E7] px-2 py-0.5 rounded-md">
-                          SCHEDA CLIENTE
+                          Scheda cliente
                         </span>
                         {clientControlBookingStatus ? (
                           <span
@@ -6128,6 +6137,7 @@ export function AppointmentsBrowser({
                 </button>
                 <button
                   type="button"
+                  data-agenda-confirm
                   onClick={() => void submitClientControlForm()}
                   disabled={clientControlSubmitting || clientControlLoading || !clientControlHistoryLoaded}
                   className={`inline-flex items-center gap-2 rounded-2xl border px-6 py-3.5 text-xs font-semibold transition active:scale-95 disabled:opacity-60 ${clientControlLastSave === "confirmed" ? "border-emerald-600 bg-emerald-600 text-white" : serviceDetailsStyles.softAction}`}
@@ -6329,6 +6339,7 @@ export function AppointmentsBrowser({
           {repubblicaBoard ? (
             <RepubblicaAgendaToolbar
               title={pageTitle}
+              salonLabel={salon === "tutti" ? "Tutte le sedi" : salonOptions.find(option => option.value === salon)?.label}
               visitCount={visibleVisitCount}
               dateLabel={agendaDateLabel}
               dateFrom={dateFilter.from}
@@ -7942,10 +7953,10 @@ export function AppointmentsBrowser({
               className="fixed inset-0"
               onClick={() => setSelectedBookingId(null)}
             />
-            <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl transition-transform animate-in slide-in-from-right duration-300">
+            <aside className="agenda-detail relative z-10 flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl transition-transform animate-in slide-in-from-right duration-200 motion-reduce:animate-none">
               <div className="flex items-start justify-between border-b border-[#E8D8CF] bg-[#FFFBF8] p-6">
                 <div>
-                  <h2 className="font-serif text-2xl font-semibold text-[#1F1F1F]">
+                  <h2 className="text-2xl font-bold tracking-tight text-[#281b23]">
                     Dettaglio prenotazione
                   </h2>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -9672,4 +9683,17 @@ export function AppointmentsBrowser({
 
     </div>
   );
+}
+
+function AgendaActivity({ message }: { message: string }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!message) { setVisible(false); return; }
+    const timer = window.setTimeout(() => setVisible(true), 220);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+  if (!visible || !message) return null;
+  return <div className="agenda-activity" role="status">
+    <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />{message}
+  </div>;
 }

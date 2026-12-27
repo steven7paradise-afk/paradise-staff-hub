@@ -174,7 +174,7 @@ export default async function ServiceFormsPage(props: { searchParams: Promise<{ 
 
     const allowedRoles = form.allowed_roles as string[] | null;
     const allowedLocations = form.allowed_location_ids as string[] | null;
-    const isCandidacy = form.name.toUpperCase().includes("CANDIDATURA");
+    if (form.name.toUpperCase().includes("CANDIDATURA")) return false;
 
     if (!isManagementRole && !isCurrentUserInShift && offShiftHiddenIds.has(form.id)) {
       return false;
@@ -184,7 +184,6 @@ export default async function ServiceFormsPage(props: { searchParams: Promise<{ 
     const locationMatch = 
       role === "SUPER_ADMIN" || 
       role === "ADMIN" ||
-      isCandidacy ||
       !allowedLocations || 
       allowedLocations.length === 0 || 
       (locationId && allowedLocations.includes(locationId));

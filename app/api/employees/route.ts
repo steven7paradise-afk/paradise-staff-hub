@@ -1,3 +1,6 @@
+import { randomInt } from "node:crypto";
+import { activationVerifier, inviteEmployee } from "@/lib/staff-activation";
+import { buildPublicAppUrl } from "@/lib/app-url";
 import { DepartmentKey } from "@/lib/mcp/schemas";
 import { withProfessionalLevel } from "@/lib/professional-level";
 import type { Prisma } from "@prisma/client";
@@ -39,14 +42,9 @@ function readableCreateError(error: unknown) {
   return error instanceof Error ? error.message : "Errore durante la creazione del collaboratore.";
 }
 
-function temporaryPassword() {
-  const suffix = Math.random().toString(36).slice(2, 8).toUpperCase();
-  return `Paradise-${suffix}!`;
-}
-
 async function uniquePin() {
   for (let attempt = 0; attempt < 50; attempt += 1) {
-    const pin = String(Math.floor(100000 + Math.random() * 900000));
+    const pin = String(randomInt(100000, 1000000));
     if (!(await isPinAlreadyAssigned(pin))) return pin;
   }
   throw new Error("Impossibile generare un PIN unico.");
@@ -66,9 +64,9 @@ export async function POST(request: NextRequest) {
 
     const email = String(data.email ?? "").trim().toLowerCase();
     const name = formatPersonName(String(data.name ?? ""));
-    const providedPassword = String(data.password ?? "");
+    if (!activationVerifier()) return apiError("Configurazione primo accesso mancante. Contatta la direzione.", 503);
     const providedPin = String(data.pin ?? "");
-    const password = providedPassword || temporaryPassword();
+    const invite = inviteEmployee(email);
     const pin = providedPin || await uniquePin();
     const role = String(data.role ?? "DIPENDENTE") as UserRole;
     const birthDate = data.birthDate ? new Date(String(data.birthDate)) : null;
@@ -82,8 +80,8 @@ export async function POST(request: NextRequest) {
     if (!mansione) return apiError("Seleziona o scrivi la mansione del lavoratore.", 400);
     if (mansione.length > 100) return apiError("La mansione supera 100 caratteri: usa una descrizione più breve.", 400);
     if (data.mcp_excluded !== undefined && typeof data.mcp_excluded !== "boolean") return apiError("Scelta di condivisione MCP non valida.", 400);
-    if (!name || !email || password.length < 8 || !/^\d{4,6}$/.test(pin)) {
-      return apiError("Nome, email, password valida e PIN da 4 a 6 numeri sono obbligatori.", 400);
+    if (!name || !email || !/^\d{4,6}$/.test(pin)) {
+      return apiError("Nome, email e PIN da 4 a 6 numeri sono obbligatori.", 400);
     }
     if (!Object.values(UserRole).includes(role)) {
       return apiError("Ruolo non valido.", 400);
@@ -113,7 +111,8 @@ export async function POST(request: NextRequest) {
       data: {
         name,
         email,
-        password_hash: await bcrypt.hash(password, 12),
+        password_hash: invite.digest,
+        must_change_password: true,
         pin_hash: await bcrypt.hash(pin, 12),
         pin_lookup: pinLookup(pin),
         pin_prefix_lookup: pinPrefixLookup(pin),
@@ -143,9 +142,10 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    const activationUrl = buildPublicAppUrl("/primo-accesso#" + invite.token);
     let emailStatus: Awaited<ReturnType<typeof sendEmail>> | { skipped: true; reason: string };
     try {
-      emailStatus = await sendEmail({ to: email, ...emailTemplates.accountCreated(name, email, password, pin) });
+      emailStatus = await sendEmail({ to: email, ...emailTemplates.accountCreated(name, email, activationUrl, pin) });
     } catch (error) {
       emailStatus = { skipped: true, reason: error instanceof Error ? error.message : "Email non inviata" };
     }
@@ -182,10 +182,13 @@ export async function POST(request: NextRequest) {
       password_hash: undefined,
       pin_hash: undefined,
       pinConfigured: true,
-      generatedCredentials: !providedPassword || !providedPin,
+      generatedCredentials: true,
+      pin_lookup: undefined,
+      pin_prefix_lookup: undefined,
+      ...(emailStatus.skipped ? { activationUrl, generatedPin: providedPin ? undefined : pin } : {}),
       emailStatus,
       notificationStatus,
-    });
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Employee create error:", error);
     return apiError(readableCreateError(error), 500);

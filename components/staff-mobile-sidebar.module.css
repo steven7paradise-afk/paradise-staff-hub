@@ -53,7 +53,8 @@
 .drawer:global(.mobile-liquid-sidebar) :is(input, :global(.mobile-sidebar-close), :global(.mobile-sidebar-profile), :global(.mobile-sidebar-theme), :global(.mobile-sidebar-area-switch), .logout) {
   background: var(--mobile-sidebar-control) !important;
   border-color: var(--mobile-sidebar-border) !important;
-  color: var(--sidebar-active-text) !important;
+  color: var(--mobile-sidebar-ink) !important;
+  -webkit-text-fill-color: currentColor !important;
   border-radius: 16px;
   box-shadow: none;
 }
@@ -76,8 +77,13 @@
   background: var(--mobile-sidebar-active) !important;
   border-color: transparent !important;
   color: var(--sidebar-active-text) !important;
+  -webkit-text-fill-color: currentColor !important;
   border-radius: 16px;
   box-shadow: none;
+}
+
+.drawer:global(.mobile-liquid-sidebar) :global(.mobile-sidebar-link.active) :global(.mobile-sidebar-link-icon) {
+  color: var(--sidebar-active-text) !important;
 }
 
 .drawer :global(.mobile-sidebar-link.active)::before {

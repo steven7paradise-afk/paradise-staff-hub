@@ -181,41 +181,15 @@ export const emailTemplates = {
       </div>
     `,
   }),
-  accountCreated: (name: string, email: string, password: string, pin: string) => ({
-    subject: "Accesso provvisorio Paradise Staff Hub",
+  accountCreated: (_name: string, _email: string, activationUrl: string, pin: string) => ({
+    subject: "Attiva il tuo account Paradise Staff",
     html: `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; border: 1px solid #f1f5f9; border-radius: 24px; background-color: #ffffff; box-shadow: 0 10px 30px rgba(0,0,0,0.015);">
-        <div style="text-align: center; margin-bottom: 28px;">
-          <span style="background-color: #FFD6EA; color: #B85B68; padding: 6px 14px; border-radius: 99px; font-size: 11px; font-weight: 800; uppercase; tracking: 1px; letter-spacing: 0.1em;">Profilo Attivato</span>
-          <h2 style="color: #1F1F1F; margin-top: 10px; margin-bottom: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em;">Paradise Staff Hub</h2>
-        </div>
-        <p style="font-size: 15px; color: #1F1F1F; line-height: 1.6; margin-top: 0; margin-bottom: 8px;">Ciao <strong>${name}</strong>,</p>
-        <p style="font-size: 14px; color: #475569; line-height: 1.6; margin-bottom: 24px;">Il tuo profilo per l'accesso a turni, buste paga e timbrature è pronto. Di seguito trovi le tue credenziali provvisorie per accedere:</p>
-        
-        <div style="background-color: #F7E9EF; border-radius: 16px; padding: 20px; border: 1px solid #FFD6EA; margin-bottom: 24px;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 14px; color: #1F1F1F;">
-            <tr>
-              <td style="padding: 6px 0; font-weight: 600; color: #475569; width: 140px;">Email di accesso:</td>
-              <td style="padding: 6px 0; font-weight: 700; color: #1F1F1F;">${email}</td>
-            </tr>
-            <tr>
-              <td style="padding: 6px 0; font-weight: 600; color: #475569;">Password temporanea:</td>
-              <td style="padding: 6px 0; font-family: monospace; font-size: 14px; font-weight: 700; color: #B85B68;">${password}</td>
-            </tr>
-            <tr>
-              <td style="padding: 6px 0; font-weight: 600; color: #475569;">PIN tablet salone:</td>
-              <td style="padding: 6px 0; font-family: monospace; font-size: 16px; font-weight: 800; color: #9E7A3B; tracking: 2px;">${pin}</td>
-            </tr>
-          </table>
-        </div>
-
-        <div style="text-align: center; margin-bottom: 24px;">
-          <a href="https://staff.paradisebeauty.it" style="display: inline-block; background-color: #1F1F1F; color: #ffffff; padding: 12px 32px; border-radius: 14px; font-size: 14px; font-weight: 700; text-decoration: none; box-shadow: 0 4px 12px rgba(31, 31, 31, 0.15);">Accedi al Portale</a>
-        </div>
-        
-        <p style="font-size: 11px; color: #94a3b8; line-height: 1.5; text-align: center; margin-bottom: 0; border-top: 1px solid #f1f5f9; padding-top: 16px;">
-          Ti consigliamo di modificare la password temporanea al primo accesso. Per ragioni di sicurezza, non condividere il tuo PIN personale con nessuno.
-        </p>
+      <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;color:#271a22">
+        <h2>Benvenuto in Paradise Staff</h2>
+        <p>Apri il link entro 48 ore. Inserisci il tuo indirizzo email e la password provvisoria indicata dalla direzione, poi scegli la tua password personale.</p>
+        <a href="${activationUrl}" style="display:inline-block;background:#f6bed9;color:#321527;padding:14px 22px;border-radius:16px">Attiva account</a>
+        <p>Il tuo PIN personale per il tablet del salone è <strong>${pin}</strong>.</p>
+        <p>Conserva il PIN e non inoltrare questo invito.</p>
       </div>
     `,
   }),

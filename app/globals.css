@@ -3670,3 +3670,61 @@ html.dark .app-content-surface .notification-register :is(
   .app-liquid-sidebar > aside { border-radius: 0 !important; padding-top: 44px; }
   .app-liquid-sidebar .sidebar-brand { padding-top: 0; }
 }
+
+/* Agenda Staff */
+.app-content-surface:has(.repubblica-agenda) { background: #f5f4f6; }
+.dark .app-content-surface:has(.repubblica-agenda) { background: #101012; }
+.repubblica-agenda .repubblica-agenda-toolbar {
+  background: var(--agenda-surface);
+  border-color: transparent;
+  border-radius: 24px;
+  box-shadow: 0 3px 20px #34182a06;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.repubblica-agenda-toolbar :is(button,input,select,summary) {
+  border-radius: 15px;
+}
+.repubblica-agenda-toolbar :is(select,input,button[aria-label^="Cambia periodo"]) {
+  background-color: var(--agenda-hover);
+  border-color: transparent;
+}
+.repubblica-agenda-toolbar .agenda-today,
+.agenda-client button[data-agenda-confirm] {
+  background: #f6bed9;
+  color: #321527;
+  border-color: transparent;
+}
+.repubblica-agenda-toolbar .agenda-today:hover, .agenda-client button[data-agenda-confirm]:enabled:hover { background:#f3aeca; }
+.agenda-summary > div:first-child, .agenda-detail > div:first-child {
+  background: linear-gradient(110deg,#fff1f7,#f9f6f8);
+  border-color:#eedde6;
+}
+.agenda-summary > div:first-child > div:first-child > span:first-child { background:#321527; color:#f6bed9; }
+.agenda-detail { border-radius: 24px 0 0 24px; overflow:hidden; }
+.agenda-detail :is(input,textarea,select):focus-visible, .agenda-client :is(input,textarea,select):focus-visible {
+  outline: 2px solid #b2497b;
+  outline-offset: 2px;
+}
+.agenda-progress {
+  position:absolute; inset:0 24px auto; height:3px; overflow:hidden; border-radius:3px;
+  background:var(--agenda-accent-surface);
+}
+.agenda-progress::before { content:""; display:block; height:100%; width:40%; background:#dc81ae; animation:agenda-loading 1.15s ease-in-out infinite alternate; }
+@keyframes agenda-loading { to { transform:translateX(150%); } }
+.agenda-activity {
+  position:fixed; z-index:220; top:calc(env(safe-area-inset-top) + 14px); left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; gap:9px; width:max-content; max-width:94vw; padding:11px 18px;
+  background:#251b23; border:1px solid #513044; border-radius:24px;
+  color:#fff; font-size:14px; font-weight:600; box-shadow:0 6px 26px #24151f24; pointer-events:none;
+}
+.agenda-activity svg {color:#f6bed9}
+.agenda-result {border-radius:18px;top:calc(env(safe-area-inset-top) + 14px)}
+@media(max-width:639px) {
+  .agenda-detail {border-radius:0}
+  .repubblica-agenda .repubblica-agenda-toolbar {border-radius:20px;padding:14px;}
+  .agenda-heading > div:last-child {width:100%;justify-content:space-between}
+}
+@media(prefers-reduced-motion: reduce) {
+  .agenda-progress::before,.agenda-result {animation:none}
+}

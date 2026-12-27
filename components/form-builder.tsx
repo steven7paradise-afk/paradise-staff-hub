@@ -68,13 +68,11 @@ export function FormBuilder({
   // Form states
   const [formName, setFormName] = useState(() => {
     if (initialForm?.name) return initialForm.name;
-    if (template === "talent") return "CANDIDATURA";
     if (template === "order") return "Modulo Ordine";
     return "";
   });
   const [formDesc, setFormDesc] = useState(() => {
     if (initialForm?.description) return initialForm.description;
-    if (template === "talent") return "Registra una nuova candidatura o compila i dettagli di un potenziale dipendente.";
     if (template === "order") return "Raccolta e gestione ordini per clienti.";
     return "";
   });
@@ -86,7 +84,6 @@ export function FormBuilder({
   const [formActive, setFormActive] = useState(initialForm ? initialForm.active : true);
   const [formIcon, setFormIcon] = useState(() => {
     if (initialForm?.icon) return initialForm.icon;
-    if (template === "talent") return "UserPlus";
     if (template === "order") return "ShoppingCart";
     return "ClipboardList";
   });
@@ -97,34 +94,6 @@ export function FormBuilder({
 
   const [formFields, setFormFields] = useState<FormField[]>(() => {
     if (initialForm?.fields) return initialForm.fields;
-    if (template === "talent") {
-      return [
-        { id: "candidato_nome", label: "NOME E COGNOME CANDIDATO", type: "text", required: true, position: { x: 280, y: 200 } },
-        { id: "candidato_email", label: "EMAIL", type: "text", required: true, position: { x: 600, y: 200 } },
-        { id: "candidato_telefono", label: "TELEFONO / CELLULARE", type: "text", required: true, position: { x: 920, y: 200 } },
-        { id: "candidato_nascita", label: "DATA DI NASCITA", type: "date", required: false, position: { x: 1240, y: 200 } },
-        { 
-          id: "candidato_ruolo", 
-          label: "RUOLO DESIDERATO / PROFESSIONE", 
-          type: "select", 
-          required: true, 
-          options: [
-            "Estetista",
-            "Onicotecnica",
-            "Receptionist",
-            "Lashemaker",
-            "Apprendista Estetista",
-            "Massaggiatrice",
-            "Store Manager",
-            "Responsabile",
-            "Altro"
-          ],
-          position: { x: 1560, y: 200 }
-        },
-        { id: "candidato_cv", label: "CURRICULUM VITAE (PDF/Foto)", type: "file", required: false, position: { x: 1880, y: 200 } },
-        { id: "candidato_note", label: "NOTE E COMMENTI", type: "textarea", required: false, position: { x: 2200, y: 200 } }
-      ];
-    }
     if (template === "order") {
       return [
         { id: "order_cliente", label: "NOME CLIENTE", type: "text", required: true, position: { x: 280, y: 200 } },

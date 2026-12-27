@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { ChevronDown, Eye, LockKeyhole, Loader2, Plus, Search, ShieldCheck, ShieldOff, Trash2, UserCheck, UserPlus, Users } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
 import { resolveDrivePhotoUrl } from "@/lib/photo-url";
+import { isActiveStaffPage } from "@/lib/sidebar-layout";
 import { normalizePermissionSet, roleLabels, routePermissions, type MansionePermissionMap, type PermissionSet, type Role, type RolePermissionMap } from "@/lib/roles";
 
 type UserType = {
@@ -45,11 +46,9 @@ const ROUTE_META: Record<string, RouteMeta> = {
   "/profile": { name: "Profilo", description: "Dati personali, foto, password e impostazioni account.", group: "Base" },
   "/schedules": { name: "Planning", description: "Turnistica mensile dei saloni.", group: "Planning & Saloni" },
   "/orders": { name: "Ordini e Conversioni", description: "Stessi permessi per entrambi i kanban: stati, foto e stampa etichette.", group: "Planning & Saloni" },
-  "/barcode-labels": { name: "Etichette barcode", description: "Creazione, archivio, selezione e stampa delle etichette Code 128.", group: "Planning & Saloni" },
   "/shopify-orders": { name: "Ordini Shopify", description: "Elenco completo degli ordini e relativi dettagli Shopify.", group: "Planning & Saloni" },
   "/ordine": { name: "Scheda ordine diretta", description: "Pagina aperta da barcode o link diretto ordine.", group: "Planning & Saloni" },
   "/appointments": { name: "Appuntamenti", description: "Prenotazioni clienti e stato appuntamento.", group: "Planning & Saloni" },
-  "/consulenza-online": { name: "Consulenza online", description: "Richieste e appuntamenti consulenze online.", group: "Planning & Saloni" },
   "/social-calendar": { name: "Programmazione social", description: "Calendario contenuti e pubblicazioni.", group: "Planning & Saloni" },
   "/locations": { name: "Saloni", description: "Anagrafica sedi e saloni Paradise.", group: "Planning & Saloni" },
   "/tablet-clock": { name: "Tablet Clock", description: "Interfaccia tablet per timbrature e controllo cliente.", group: "Planning & Saloni" },
@@ -57,7 +56,6 @@ const ROUTE_META: Record<string, RouteMeta> = {
   "/tables": { name: "Tabelle", description: "Listini e tabelle operative.", group: "Planning & Saloni" },
   "/staff": { name: "Staff Paradise", description: "Schede dipendenti e dati HR.", group: "Gestione Staff" },
   "/employees": { name: "Dipendenti", description: "Archivio dipendenti e gestione anagrafica.", group: "Gestione Staff" },
-  "/recruitment": { name: "Talent System", description: "Candidati, colloqui e assunzioni.", group: "Gestione Staff" },
   "/attendance": { name: "Timbrature", description: "Registro entrate, pause e uscite.", group: "Gestione Staff" },
   "/work-hours": { name: "Ore staff", description: "Ore lavorate e riepiloghi mensili.", group: "Gestione Staff" },
   "/requests": { name: "Ferie e permessi", description: "Richieste, approvazioni e motivazioni.", group: "Gestione Staff" },
@@ -174,7 +172,7 @@ export function RolesSettingsClient({
   const isZero = currentUser.role === "ZERO";
   const isAdmin = isZero || currentUser.role === "SUPER_ADMIN" || currentUser.role === "ADMIN";
   const isSuperAdmin = isZero;
-  const allRoutes = useMemo(() => Object.keys(routePermissions).filter((path) => path !== "/conversioni"), []);
+  const allRoutes = useMemo(() => Object.keys(routePermissions).filter((path) => path !== "/conversioni" && isActiveStaffPage(path)), []);
 
   const mansioneNames = useMemo(() => {
     const fromUsers = users.map((user) => user.mansione?.trim().toLowerCase()).filter((name): name is string => Boolean(name));

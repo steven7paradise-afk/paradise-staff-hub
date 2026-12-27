@@ -20,6 +20,7 @@ type FilterOption = { value: string; label: string };
 
 type RepubblicaAgendaToolbarProps = {
   title: string;
+  salonLabel?: string;
   visitCount: number;
   dateLabel: string;
   dateFrom: string;
@@ -66,12 +67,12 @@ type RepubblicaAgendaToolbarProps = {
 const toolbarTheme = [
   "[--agenda-surface:#fff] [--agenda-border:#dfd7da] [--agenda-divider:#ece5e8] [--agenda-text:#2b2429] [--agenda-muted:#6d6067]",
   "[--agenda-hover:#faf4f6] [--agenda-focus:#9f3f5b] [--agenda-disabled:#766f73]",
-  "[--agenda-accent:#28594b] [--agenda-accent-border:#d6e3de] [--agenda-accent-surface:#e4eee9]",
-  "[--agenda-hour-selected:#600d19] [--agenda-hour-selected-text:#fff] [--agenda-count:#f3edef] [--agenda-count-text:#694a56]",
+  "[--agenda-accent:#74304f] [--agenda-accent-border:#f1b6d1] [--agenda-accent-surface:#ffe4f0]",
+  "[--agenda-hour-selected:#f6bed9] [--agenda-hour-selected-text:#331427] [--agenda-count:#f3edef] [--agenda-count-text:#694a56]",
   "dark:[color-scheme:dark] dark:[--agenda-surface:#1c1d20] dark:[--agenda-border:#414247] dark:[--agenda-divider:#343539] dark:[--agenda-text:#f4f1f0] dark:[--agenda-muted:#bfb7bb]",
-  "dark:[--agenda-hover:#2a2b30] dark:[--agenda-focus:#abd6c0] dark:[--agenda-disabled:#a59da2]",
-  "dark:[--agenda-accent:#bde1cf] dark:[--agenda-accent-border:#456154] dark:[--agenda-accent-surface:#2d4439]",
-  "dark:[--agenda-hour-selected:#add3bd] dark:[--agenda-hour-selected-text:#162b21] dark:[--agenda-count:#343c37] dark:[--agenda-count-text:#d4e6da]",
+  "dark:[--agenda-hover:#2a2b30] dark:[--agenda-focus:#f6bed9] dark:[--agenda-disabled:#a59da2]",
+  "dark:[--agenda-accent:#ffd5e9] dark:[--agenda-accent-border:#794761] dark:[--agenda-accent-surface:#4b2639]",
+  "dark:[--agenda-hour-selected:#f6bed9] dark:[--agenda-hour-selected-text:#321527] dark:[--agenda-count:#362732] dark:[--agenda-count-text:#ffe0ef]",
 ].join(" ");
 const toolbarSurface = "border-[color:var(--agenda-border)] bg-[color:var(--agenda-surface)]";
 const focusClass = "outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--agenda-focus)]";
@@ -177,6 +178,7 @@ function DateRangeControls({
 
 export function RepubblicaAgendaToolbar({
   title,
+  salonLabel = "Repubblica",
   visitCount,
   dateLabel,
   dateFrom,
@@ -282,14 +284,15 @@ export function RepubblicaAgendaToolbar({
 
   return (
     <section className={`repubblica-agenda-toolbar relative z-20 min-w-0 rounded-2xl border border-[color:var(--agenda-border)] p-3.5 sm:rounded-[22px] sm:p-5 lg:px-6 ${toolbarTheme}`}>
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      {isRefreshing && <span className="agenda-progress" role="status"><span className="sr-only">Aggiornamento agenda in corso</span></span>}
+      <div className="agenda-heading flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div>
           <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.045em] text-[color:var(--agenda-text)] sm:text-[2rem]">
             {title}
           </h1>
           <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-medium text-[color:var(--agenda-muted)]">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--agenda-accent-surface)] px-2.5 py-1 text-xs font-semibold text-[color:var(--agenda-accent)]">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" /> Repubblica
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" /> {salonLabel}
             </span>
             <span><strong className="font-semibold tabular-nums text-[color:var(--agenda-text)]">{visitCount}</strong> {visitCount === 1 ? "visita" : "visite"} in agenda</span>
           </p>
@@ -403,7 +406,7 @@ export function RepubblicaAgendaToolbar({
             </div>
           ) : null}
         </div>
-        <button type="button" className={controlClass} onClick={onToday}>Oggi</button>
+        <button type="button" className={`agenda-today ${controlClass}`} onClick={onToday}>Oggi</button>
         <select aria-label="Ampiezza del periodo" className={inputClass} value={view} onChange={(event) => onViewChange(event.target.value as AgendaView)}>
           <option value="day">Giorno</option>
           <option value="week">Settimana</option>
@@ -415,7 +418,7 @@ export function RepubblicaAgendaToolbar({
         <label className={`${labelClass} basis-32 sm:max-w-56`}>
           Lavoratrice
           <select className={`${inputClass} w-full`} value={workerValue} onChange={(event) => onWorkerChange(event.target.value)}>
-            <option value="all">Tutte le lavoratrici</option>
+            <option value="all">Tutte</option>
             {workerOptions.filter((option) => option.value !== "all").map(({ value, label }) => (
               <option key={value} value={value}>{label}</option>
             ))}

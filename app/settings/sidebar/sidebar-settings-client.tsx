@@ -27,7 +27,7 @@ import { Card } from "@/components/ui";
 import { DynamicIcon } from "@/components/dynamic-icon";
 import { routePermissions } from "@/lib/roles";
 import { SIDEBAR_ICON_OPTIONS } from "@/lib/sidebar-icons";
-import { includeOrderConversionsInSidebar } from "@/lib/sidebar-layout";
+import { includeOrderConversionsInSidebar, isActiveStaffPage } from "@/lib/sidebar-layout";
 
 type SidebarFolder = {
   id: string;
@@ -47,8 +47,6 @@ const PAGE_ICONS: Record<string, string> = {
   "/dashboard": "LayoutDashboard",
   "/hub": "PanelsTopLeft",
   "/my-shifts": "CalendarDays",
-  "/responsabile-di-turno": "UserRound",
-  "/programmazione-responsabile-di-turno": "CalendarDays",
   "/tasks": "CheckSquare",
   "/notifications": "Bell",
   "/email": "Mail",
@@ -59,9 +57,7 @@ const PAGE_ICONS: Record<string, string> = {
   "/conversioni": "ArrowLeftRight",
   "/shopify-orders": "Store",
   "/shipping": "Truck",
-  "/barcode-labels": "Barcode",
   "/appointments": "CalendarCheck",
-  "/consulenza-online": "Video",
   "/cash": "DollarSign",
   "/cassa-live": "CashRegister",
   "/invoices": "ReceiptText",
@@ -73,7 +69,6 @@ const PAGE_ICONS: Record<string, string> = {
   "/tablet-clock": "Smartphone",
   "/staff": "Users",
   "/employees": "Users",
-  "/recruitment": "UserPlus",
   "/attendance": "CalendarCheck",
   "/work-hours": "Calculator",
   "/requests": "ShieldCheck",
@@ -101,20 +96,16 @@ const PAGE_LABELS: Record<string, string> = {
   "/malattie": "Malattie",
   "/service-notes": "Note operative",
   "/service-forms": "Moduli operativi",
-  "/responsabile-di-turno": "Responsabile di turno",
-  "/programmazione-responsabile-di-turno": "Programmazione responsabili",
   "/hub": "Magazzino Paradise",
   "/magazzino": "Magazzino",
   "/foto": "Foto",
   "/shipping": "Spedizioni",
-  "/barcode-labels": "Etichette barcode",
   "/remote": "Controllo remoto",
   "/tables": "Tabelle",
   "/orders": "Ordini",
   "/conversioni": "Conversioni",
   "/ordine": "Scheda ordine diretta",
   "/appointments": "Appuntamenti",
-  "/consulenza-online": "Consulenza Online",
   "/cash": "Cassa",
   "/cassa-live": "Terminale POS",
   "/invoices": "Fatture",
@@ -122,7 +113,6 @@ const PAGE_LABELS: Record<string, string> = {
   "/rimborsi": "Rimborsi vecchio link",
   "/client-control": "Controllo Cliente",
   "/fine-giornata": "Fine giornata",
-  "/recruitment": "Talent System",
   "/staff": "Staff Paradise",
   "/notifications": "Comunicazioni",
   "/email": "Email",
@@ -143,7 +133,7 @@ const PAGE_LABELS: Record<string, string> = {
   "/settings/sidebar": "Sidebar",
 };
 
-const ALL_PAGES = Object.keys(routePermissions).map((path) => ({
+const ALL_PAGES = Object.keys(routePermissions).filter(isActiveStaffPage).map((path) => ({
   path,
   name:
     PAGE_LABELS[path] || path.split("/").filter(Boolean).join(" / ") || "Home",
@@ -160,7 +150,7 @@ const DEFAULT_LAYOUT: SidebarFolder[] = [
   {
     id: "planning",
     title: "Planning & Saloni",
-    routes: ["/schedules", "/orders", "/conversioni", "/barcode-labels"],
+    routes: ["/schedules", "/orders", "/conversioni"],
     area: "LAVORO",
   },
   {
@@ -192,7 +182,7 @@ function normalizeFolders(value: unknown): SidebarFolder[] {
       const folder: SidebarFolder = {
         id: typeof item.id === "string" ? item.id : `folder-${index}`,
         title: typeof item.title === "string" ? item.title : "Sezione",
-        routes: Array.isArray(item.routes) ? item.routes.filter((route): route is string => typeof route === "string") : [],
+        routes: Array.isArray(item.routes) ? item.routes.filter((route): route is string => typeof route === "string" && isActiveStaffPage(route)) : [],
         labels: item.labels && typeof item.labels === "object" && !Array.isArray(item.labels) ? item.labels as Record<string, string> : {},
         icons: item.icons && typeof item.icons === "object" && !Array.isArray(item.icons) ? item.icons as Record<string, string> : {},
         area: item.area === "PERSONALE" || item.area === "LAVORO" ? item.area : undefined,

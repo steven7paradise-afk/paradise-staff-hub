@@ -104,7 +104,6 @@ export function AdminFormsManager({
 }) {
   const canManage = role === "ZERO" || role === "SUPER_ADMIN" || role === "ADMIN";
   const [forms, setForms] = useState<FormTemplate[]>(initialForms);
-  const candidaturaForm = useMemo(() => forms.find(f => f.name.toUpperCase().includes("CANDIDATURA") && f.active), [forms]);
   const [responses, setResponses] = useState<FormResponse[]>(initialResponses);
   const [activeTab, setActiveTab] = useState<"templates" | "responses" | "upcoming">(initialTab);
   const [responseSubTab, setResponseSubTab] = useState<"active" | "archived">("active");
@@ -316,15 +315,6 @@ export function AdminFormsManager({
               <h2 className="mt-1 text-2xl font-semibold">Elenco moduli operativi</h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {candidaturaForm && (
-                <Link
-                  href={`/service-forms?fillId=${candidaturaForm.id}`}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-paradise-pink via-paradise-softPink to-[#ffa8dd] px-4 py-2.5 text-sm font-bold text-paradise-noir transition hover:scale-[1.02] active:scale-[0.98] shadow-sm hover:shadow-md"
-                >
-                  <Plus className="size-4 text-paradise-noir" />
-                  Compila Nuova Candidatura
-                </Link>
-              )}
               {canManage && (
                 <button
                   type="button"
@@ -1340,7 +1330,7 @@ export function AdminFormsManager({
               Scegli una preimpostazione per velocizzare la creazione del tuo modulo. Ciascun modello configurerà automaticamente i campi e le categorie necessarie.
             </p>
 
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-2">
               {/* Option 1: Standard */}
               <Link
                 href="/settings/forms/edit/new"
@@ -1381,25 +1371,6 @@ export function AdminFormsManager({
                 </div>
               </Link>
 
-              {/* Option 3: Talent System */}
-              <Link
-                href="/settings/forms/edit/new?template=talent"
-                onClick={() => setShowTemplateModal(false)}
-                className="group relative flex flex-col justify-between rounded-[22px] border border-black/5 bg-[#FBF7F9] p-5 shadow-sm transition-all duration-200 hover:shadow-md hover:-translate-y-1 hover:border-[#A74758]/20"
-              >
-                <div>
-                  <div className="size-10 rounded-2xl bg-emerald-500/10 flex items-center justify-center text-emerald-600 mb-4 group-hover:scale-105 transition-transform">
-                    <UserPlus className="size-5" />
-                  </div>
-                  <h3 className="font-bold text-black text-sm">Talent System</h3>
-                  <p className="text-[11px] text-black/45 mt-1.5 leading-relaxed">
-                    Preconfigurato con tutti i campi anagrafici e professionali richiesti per la registrazione nel recruitment.
-                  </p>
-                </div>
-                <div className="mt-6 flex items-center gap-1 text-[11px] font-bold text-[#A74758] group-hover:gap-1.5 transition-all">
-                  Inizia <ChevronRight className="size-3.5" />
-                </div>
-              </Link>
             </div>
           </Card>
         </div>
