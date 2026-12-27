@@ -24,9 +24,9 @@ export function Weekly({weekKey,saved,closings,vault,locations,writeLocation=nul
  const [panel,setPanel]=useState(root)
  useEffect(()=>{const read=()=>setPanel(location.hash.slice(1)||root);read();window.addEventListener('hashchange',read);return()=>window.removeEventListener('hashchange',read)},[])
  const writable=(id:string)=>writeLocation===null||writeLocation===id
- const active=locations.filter((l:any)=>l.active&&writable(l.id))
+ const active=locations.filter((l:any)=>l.active)
  const [site,filter]=useState(''),[month,select]=useState(''),[tab,setTab]=useState(panel===root+'/nuova'?'new':'archive')
- const [start,setStart]=useState(weekKey),[end,setEnd]=useState(shift(weekKey,6)),[salon,setSalon]=useState(active[0]?.id||'')
+ const [start,setStart]=useState(weekKey),[end,setEnd]=useState(shift(weekKey,6)),[salon,setSalon]=useState(active.find((l:any)=>writable(l.id))?.id||active[0]?.id||'')
  useEffect(()=>{if(panel===root+'/nuova')setTab('new');window.scrollTo(0,0)},[panel])
  const name=(id:string)=>locations.find((l:any)=>l.id===id)?.name||'Sede archiviata'
  const data=(id:string,k:string)=>toWeek(id,k,closings,vault)
@@ -67,7 +67,7 @@ export function Weekly({weekKey,saved,closings,vault,locations,writeLocation=nul
  const valid=salon&&start&&end&&start<=end&&Date.parse(end)-Date.parse(start)<=365*86400000
  const draft=valid?data(salon,shift(start,6)===end&&new Date(start+'T12:00').getDay()===1?start:start+':'+end):null
  const overlap=valid&&history.find((h:any)=>h.locationId===salon&&h.a<=end&&h.b>=start)
- const detail=id&&(current||writable(id))&&locations.some((l:any)=>l.id===id)&&/^\d{4}-\d\d-\d\d(:\d{4}-\d\d-\d\d)?$/.test(k||'')&&!!periodBounds(k)
+ const detail=id&&locations.some((l:any)=>l.id===id&&(current||l.active))&&/^\d{4}-\d\d-\d\d(:\d{4}-\d\d-\d\d)?$/.test(k||'')&&!!periodBounds(k)
  return <div className="fin weekly"><div className="shell">
  <header><button onClick={()=>detail?go(root):location.assign(back)}><ArrowLeft/>{detail?'Tutte le chiusure':'Cassa e chiusure'}</button></header>
  {detail?<Detail key={panel+!!current} readOnly={!writable(id)} row={current||data(id,k)} locked={!!current} name={name(id)} persist={persist} conflict={history.some((h:any)=>h.locationId===id&&h.a<=(k.split(':')[1]||shift(k,6))&&h.b>=k.split(':')[0])}/>:<>
@@ -77,8 +77,8 @@ export function Weekly({weekKey,saved,closings,vault,locations,writeLocation=nul
  {tab==='new'?<div className="newLayout"><section className="newWeek"><h2>Seleziona sede e periodo</h2><label>Salone<select value={salon} onChange={e=>setSalon(e.target.value)}>{active.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
  <div className="pair"><label>Dal<input type="date" value={start} onChange={e=>setStart(e.target.value)}/></label><label>Al<input type="date" min={start} value={end} onChange={e=>setEnd(e.target.value)}/></label></div>
  </section>
- {!draft?<p>Verifica le date del periodo.</p>:overlap?<section><h2>Periodo già chiuso</h2><p>Gli importi sono definitivi. Puoi aggiungere note e ricevute.</p><button className="primary" onClick={()=>show(overlap)}>Vedi chiusura<ChevronRight/></button></section>:
- <Detail key={idOf(draft)} row={draft} locked={false} name={name(salon)} persist={persist} inline/>}</div>:
+ {!draft?<p>Verifica le date del periodo.</p>:overlap?<section><h2>Periodo già chiuso</h2><p>Gli importi sono definitivi.{writable(salon)&&' Puoi aggiungere note e ricevute.'}</p><button className="primary" onClick={()=>show(overlap)}>Vedi chiusura<ChevronRight/></button></section>:
+ <Detail key={idOf(draft)} row={draft} readOnly={!writable(salon)} locked={false} name={name(salon)} persist={persist} inline/>}</div>:
  <section className="ledger"><div className="weekrow titles"><span>Periodo e sede</span><span>Chiusure</span><span>Dichiarato</span><span>Spese e prelievi</span><span>{tab==='archive'?'Versato':'Disponibile'}</span><i/></div>
  {list.map((r:any)=><button key={idOf(r)} className="weekrow" onClick={()=>show(r)}>
  <span><span className="circle"><CalendarDays/></span><span>{period(r.a,r.b)}<small>{name(r.locationId)}</small></span></span>
@@ -107,7 +107,7 @@ function Detail({row:r,locked,name,persist,conflict,readOnly=false,inline=false}
  weeklyReport(r,name,paid??0,spent,small,notes,docs).save('Paradise-'+name.replaceAll(' ','-')+'-'+r.a+'-'+r.b+'.pdf')
  }
  async function submit(){
- if(locked||busy)return
+ if(readOnly||locked||busy)return
  if(confirm('La chiusura è definitiva. Confermi per '+name+' per '+period(r.a,r.b)+'?'+(missing?' Giorni senza chiusura: '+missing+'.':'')+(diff?' Differenza: '+euro(diff):''))){
  wait(true)
  try{
@@ -116,7 +116,7 @@ function Detail({row:r,locked,name,persist,conflict,readOnly=false,inline=false}
  }}
  return <>
  {!inline&&<div className="heading"><div><h1>{period(r.a,r.b)}</h1><p>{name} · {locked?'Chiusura definitiva · '+r.closed_by_name+' il '+new Date(r.closed_at).toLocaleString('it-IT'):'Chiusura aperta'}</p></div>
- <button className="primary" disabled={!locked&&diff===null} onClick={pdf}><Download/>{locked?'Scarica PDF':'Anteprima PDF'}</button></div>}
+ {(locked||!readOnly)&&<button className="primary" disabled={!locked&&diff===null} onClick={pdf}><Download/>{locked?'Scarica PDF':'Anteprima PDF'}</button>}</div>}
  <div className="overview details">
  <div><section><div className="line"><h2>Chiusure giornaliere</h2><span>{count-missing} su {count} giorni</span></div>
  {days.map(day=>{
@@ -129,10 +129,11 @@ function Detail({row:r,locked,name,persist,conflict,readOnly=false,inline=false}
  {!r.costs.length&&<p>Nessun prelievo registrato.</p>}</section></div>
  <div><article className="power"><div className="line">Disponibile dopo le spese{locked?<CheckCircle2/>:<WalletCards/>}</div><div className="number">{spent===null?'—':euro(target)}</div><div className="line"><span>{name}</span><img src="/logo.png" alt="Paradise"/></div></article>
  {locked&&<Documents period={docKey} readOnly={readOnly}/>}
- <section className="form"><h2>{locked?'Riepilogo definitivo':'Conteggio del contante'}</h2>
+ <section className="form"><h2>{locked?'Riepilogo definitivo':readOnly?'Riepilogo · Solo lettura':'Conteggio del contante'}</h2>
  <div className="line">Dichiarato <b>{euro(r.declared)}</b></div>
  <div className="line">Spese e prelievi <b>{euro(spent)}</b></div>
  {!locked&&<p>Totale da “Preleva cassaforte” per questa sede e questo periodo.</p>}
+ {(locked||!readOnly)&&<>
  {locked?<>
  <div className="line">Versato <b>{euro(paid)}</b></div><div className="line">Piccola cassa <b>{small===null?'Non registrata':euro(small)}</b></div></>:<>
  <div className="pair"><label>Versato (€)<input required autoComplete="off" inputMode="decimal" placeholder="Inserisci importo" value={bank} onChange={e=>setBank(e.target.value)}/></label>
@@ -145,6 +146,7 @@ function Detail({row:r,locked,name,persist,conflict,readOnly=false,inline=false}
  {!locked&&!r.days.length&&<p>Non ci sono chiusure giornaliere per questo periodo.</p>}
  {inline&&<button disabled={diff===null} onClick={pdf}><Download/>Anteprima PDF</button>}
  {!locked&&<button className="primary" disabled={busy||diff===null||conflict||!r.days.length} onClick={submit}><LockKeyhole/>Salva e chiudi settimana</button>}
+ </>}
  </section></div>
  </div></>
 }

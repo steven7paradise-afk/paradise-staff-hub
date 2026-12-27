@@ -18,22 +18,22 @@ export async function entries(db:Prisma.TransactionClient,locationId:string|null
  })
  return {closings,vault:costs.map(v=>({...row(v),reason:v.reason}))}
 }
-export async function weeklyData(id:string|null,writeLocation:string|null=id){
+export async function weeklyData(id:string|null,writeLocation:string|null=id,db:Prisma.TransactionClient=prisma){
  const [locations,records,settings]=await Promise.all([
- prisma.location.findMany({where:{id:id||undefined},select:{id:true,name:true,active:true},orderBy:{name:'asc'}}),
- entries(prisma,id),
- prisma.setting.findMany({where:{key:{startsWith:'cash_week_close:'+(id?id+':':'')}}})])
+ db.location.findMany({where:{id:id||undefined},select:{id:true,name:true,active:true},orderBy:{name:'asc'}}),
+ entries(db,id),
+ db.setting.findMany({where:{key:{startsWith:'cash_week_close:'+(id?id+':':'')}}})])
  const saved=settings.flatMap(({key,value})=>{
  const [,locationId,...period]=key.split(':')
  const weekKey=period.join(':')
  if(!periodBounds(weekKey)||!value||typeof value!=='object'||Array.isArray(value))return []
  return [{...value,locationId,weekKey}]
  })
- // Extra locations are for archive consultation only. Do not send open days
- // or withdrawals outside the saved periods to a delegated reader.
+ // Active sites support period previews. Inactive sites remain archive-only.
+ const activeIds = new Set(locations.filter(l => l.active).map(l => l.id))
  const periods = saved.map(row => ({id:row.locationId,...periodBounds(row.weekKey)!}))
  const visible = (row:{user_location_id:string,date:string}) =>
-   writeLocation === null || row.user_location_id === writeLocation ||
+   activeIds.has(row.user_location_id) ||
    periods.some(p => p.id === row.user_location_id && p.a <= row.date && row.date <= p.b)
  return {locations,saved,writeLocation,closings:records.closings.filter(visible),vault:records.vault.filter(visible)}
 }

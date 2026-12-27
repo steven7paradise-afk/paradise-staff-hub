@@ -44,3 +44,15 @@ test('Nessuna sede assegnata non equivale a tutte le sedi',async()=>{
  assert.ok(!canUseWeekLocation(scope,'repubblica',true))
  assert.ok(!canUseWeekLocation(scope,'repubblica',false))
 })
+
+import {weeklyData} from '../lib/weekly-data'
+test('Anteprima multisede con giornate e spese del salone attivo e solo storico per Duomo',async()=>{
+ const sites=['office','repubblica','duomo'].map(id=>({id,active:id!=='duomo'}))
+ const rows=sites.map(({id})=>({location_id:id,date:new Date('2026-12-23'),signature_name:'Test',user:{},withdrawn:250,amount:10}))
+ const db={location:{findMany:async()=>sites},setting:{findMany:async()=>[{key:'cash_week_close:duomo:2026-07-06',value:{}}]},
+ cashClosing:{findMany:async()=>[...rows,{...rows[2],date:new Date('2026-07-08')}]},cashVaultWithdrawal:{findMany:async()=>rows}}
+ const data=await weeklyData(null,'office',db as any)
+ assert.deepEqual(data.closings.map(r=>[r.user_location_id,r.date]),[['office','2026-12-23'],['repubblica','2026-12-23'],['duomo','2026-07-08']])
+ assert.deepEqual(data.vault.map(r=>r.user_location_id),['office','repubblica'])
+ assert.equal(data.writeLocation,'office')
+})
