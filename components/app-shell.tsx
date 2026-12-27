@@ -540,7 +540,7 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
         currentRole === "DIPENDENTE" && (hideMobileHeader ? "pb-0 xl:pb-8" : "pb-28 xl:pb-8")
       )}>
         {!isFormerEmployee && !hideDesktopControls ? <div className={cn("hidden justify-end xl:flex", edgeToEdgeMain ? "absolute right-6 top-6 z-30" : "mb-5")}>
-          {edgeToEdgeMain || isPcCassa ? desktopControls : <StaffHeader items={sidebarItems}>
+          {edgeToEdgeMain || isPcCassa ? desktopControls : <StaffHeader>
             {desktopControls}
           </StaffHeader>}
         </div> : null}

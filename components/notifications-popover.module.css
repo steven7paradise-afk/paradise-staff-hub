@@ -1,0 +1,55 @@
+.root {
+  --paper:#fff; --ink:#19191c; --sub:#68666f; --line:#ecebef; --soft:#f4f4f6;
+  --rose:#95365f; --blush:#fcebf4;
+  position:relative; color:var(--ink); font-variant-numeric:tabular-nums;
+}
+:global(.dark) .root {
+  --paper:#171619; --ink:#faf8fa; --sub:#beb9c1; --line:#353137;
+  --rose:#f6bed9; --blush:#3b2330; --soft:#26252a;
+}
+.root button,.footer a {cursor:pointer;transition:background-color .15s}
+.root :is(a,button):focus-visible {outline:2px solid #cb699a;outline-offset:-2px}
+.bell,.bell span,.cover button,.icon {display:grid;place-items:center;border-radius:50%}
+.bell {position:relative;width:42px;height:42px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+.bell[aria-expanded=true],.bell:hover {background:var(--blush);color:var(--rose)}
+.bell span {position:absolute;top:-6px;right:-7px;min-width:20px;height:20px;border-radius:20px;color:#351726;background:#f6bed9;padding:0 6px;font-size:11px;font-weight:750}
+.panel {position:absolute;z-index:60;right:0;top:calc(100% + 12px);width:min(418px,100vw - 32px);max-height:min(610px,100dvh - 110px);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:25px;background:var(--paper);overflow:hidden;box-shadow:0 16px 56px #23132226,0 3px 8px #2313220a}
+.cover,.cover>div:nth-child(2),.actions,.actions button,.line,.footer a,.detail button,.feedback {display:flex;align-items:center;gap:8px}
+.cover {position:relative;isolation:isolate;flex:none;justify-content:space-between;padding:18px 19px 18px 22px;background:radial-gradient(ellipse 75% 180% at 96% 120%,#ffd1e7,#b06a90 30%,transparent 86%),#0c0b0d;color:white}
+.cover>div:first-child {opacity:.55;mask-image:linear-gradient(to right,transparent 30%,black 68%);mix-blend-mode:screen;z-index:-1}
+.cover h2 {font-size:23px;line-height:1.2;font-weight:680;letter-spacing:-.04em}
+.cover span {font-size:12px;color:#f8cce1;font-weight:600;background:#341e2bee;border-radius:18px;padding:5px 10px}
+.cover button {width:36px;height:36px;background:#1f131fc9;color:white}
+.actions,.feedback {padding:4px 20px;flex:none;font-size:13px;border-bottom:1px solid var(--line)}
+.actions strong {margin-right:auto;font-size:14px;font-weight:650;line-height:1.2}
+.actions button,.feedback button,.detail button {min-height:40px;font-size:12px;font-weight:650;color:var(--rose)}
+.actions button:hover,.feedback button:hover {text-decoration:underline}
+.stream,.detail {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d29db7 transparent}
+.row {display:grid;grid-template-columns:38px minmax(0,1fr) 16px;gap:12px;align-items:start;text-align:left;width:100%;padding:16px 18px}
+.row + .row {border-top:1px solid var(--line)}
+.row:hover {background:var(--soft)}
+.icon {position:relative;width:38px;height:38px;background:var(--soft);color:var(--sub)}
+.row[data-unread=true] .icon {background:var(--blush);color:var(--rose)}
+.icon i {position:absolute;right:0;top:0;width:11px;height:11px;border:2px solid var(--paper);background:#d6498d;border-radius:50%}
+.copy {display:grid;gap:4px;overflow-wrap:anywhere;line-height:1.35}
+.line {justify-content:space-between;gap:4px;font-size:12px;color:var(--sub)}
+.line>span {font-weight:600}
+.row[data-unread=true] .line>span {color:var(--rose)}
+.line time {white-space:nowrap;font-size:11px}
+.copy strong {font-weight:520;font-size:15px;letter-spacing:-.02em}
+.row[data-unread=true] strong {font-weight:680}
+.excerpt,.copy strong {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.excerpt {font-size:13px;line-height:1.45;color:var(--sub)}
+.copy small,.detail time,.chevron {font-size:12px;color:var(--sub)}
+.chevron {align-self:center}
+.detail {padding:10px 20px 24px;overflow-wrap:anywhere}
+.detail h3 {font-size:20px;font-weight:650}
+.detail p {margin-top:14px;white-space:pre-wrap;font-size:14px}
+.empty {padding:36px 0;text-align:center;color:var(--sub);font-size:14px}
+.footer {padding:12px 16px;border-top:1px solid var(--line);flex:none}
+.footer a {justify-content:center;min-height:44px;background:#f6bed9;color:#311725;border-radius:24px;font-size:14px;font-weight:650}
+.footer a:hover {background:#f1abd0}
+@media (prefers-reduced-motion:no-preference) {
+ .panel {animation:open .16s ease-out}
+ @keyframes open {from {opacity:0;transform:translateY(-5px)}}
+}

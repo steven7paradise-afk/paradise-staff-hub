@@ -1,0 +1,83 @@
+@media screen {
+  .planner {
+    --surface:#fff;--base:#f4f4f6;--ink:#19191c;--sub:#63616a;--line:#eae8ec;--tint:#fcebf4;--accent:#95355f;
+    background:var(--base);color:var(--ink);padding:20px;border-radius:28px;display:flex;flex-direction:column;gap:14px;min-width:0;font-variant-numeric:tabular-nums
+  }
+  :global(.dark) .planner {--surface:#161517;--base:#090909;--ink:#faf8fa;--sub:#c0bbc1;--line:#343136;--tint:#392532;--accent:#f6bed9}
+  .planner > * {min-width:0}
+  .heading,.site,.heading button,.month label,.period,.arrows,.stat,.tools,.tools>span,.guide,.guide div,.guide span {display:flex;align-items:center;gap:10px}
+  .heading {padding:2px 0 4px;flex-wrap:wrap}
+  .heading h2 {margin-right:auto;font-size:34px;font-weight:700;letter-spacing:-.05em}
+  .site,.heading button,.tools>button,.guide button,.arrows button {background:var(--surface);border:0;border-radius:26px;min-height:44px;font-size:14px;font-weight:600;white-space:nowrap;display:flex;align-items:center;justify-content:center;padding:0 16px}
+  .site select,.period select {cursor:pointer;background:transparent;border:none;color:inherit;font:inherit;min-height:44px;min-width:0}
+  .planner option {color:#19191c;background:white}
+  .heading button,.tools>button[role=switch] {background:#f6bed9!important;color:#311725!important}
+  .tools>button[aria-checked=true] {background:var(--ink)!important;color:var(--surface)!important}
+  .tools>button[role=switch]>span:last-child {background:#0003}
+  .overview {display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px}
+  .month,.stat {border-radius:23px;background:var(--surface);min-width:0;padding:22px}
+  .month {position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse 75% 124% at right bottom,#ffd1e7,#b06a90 34%,transparent 86%),#0c0b0d;color:white;display:flex;flex-direction:column;justify-content:center;min-height:138px}
+  .month>div:first-child {opacity:.46;mask-image:linear-gradient(to right,transparent 32%,black 70%);mix-blend-mode:screen;z-index:-1}
+  .month label {font-size:14px;font-weight:550}
+  .period {width:fit-content;margin-top:8px;position:relative;font-size:clamp(23px,2.1vw,36px);font-weight:650}
+  .period select {appearance:none;letter-spacing:-.045em;padding-right:24px}
+  .period svg {position:absolute;right:0;pointer-events:none}
+  .arrows {position:absolute;right:18px;top:18px;gap:6px}
+  .arrows button,.guide button {width:40px;min-height:40px;padding:0;flex:none}
+  .arrows button {background:#19101ab0;color:#fff}
+  .planner button:disabled {opacity:.48;cursor:default}
+  .planner button:focus-visible,.planner select:focus-visible {outline:2px solid #d65398;outline-offset:2px}
+  .stat {gap:14px;color:var(--sub);font-size:14px;font-weight:600}
+  .stat svg {width:44px;height:44px;border-radius:50%;background:var(--tint);color:var(--accent);padding:11px;flex:none}
+  .stat strong {display:block;color:var(--ink);font-size:36px;letter-spacing:-.04em;line-height:1.15;margin-top:6px}
+  .tools {flex-wrap:wrap;gap:8px}
+  .tools>span {color:var(--sub);font-size:13px;font-weight:550;margin-right:auto}
+  .tools>button {box-shadow:none!important;background:var(--surface);color:var(--ink);font-size:13px;letter-spacing:0;text-transform:none}
+  .tools>button:hover,.guide button:hover {background:var(--tint)}
+  .guide {margin-bottom:-14px;background:var(--surface);padding:12px 16px;border-radius:22px 22px 0 0}
+  .guide div {gap:18px;overflow-x:auto;margin-right:auto;padding-block:6px}
+  .guide span {font-size:12px;font-weight:600;gap:6px;white-space:nowrap}
+  .guide i {width:12px;height:12px;border-radius:5px;box-shadow:inset 0 0 0 1px #0001}
+  .guide button {background:var(--base)}
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode)) {border:0;box-shadow:none;border-radius:0 0 22px 22px;background:var(--surface);padding:0 12px 12px}
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode) .schedule-title) {display:none}
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode) .schedule-scroll) {max-height:68vh;overflow:auto;scrollbar-color:#c791ae transparent}
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode) table) {border-collapse:separate;border-spacing:0;background:var(--surface);color:var(--ink)}
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode) thead) {position:sticky;top:0;z-index:25}
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode) th) {background:var(--surface);color:var(--ink);border:0;border-bottom:1px solid var(--line);font-size:13px;padding-block:9px}
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode) thead tr:first-child th) {border:0;padding-bottom:0}
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode) thead tr:last-child th) {font-size:11px;color:var(--sub);padding-top:2px}
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode) thead th[data-weekend=true]) {background:var(--tint);color:var(--accent)}
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode) td) {border:0;background-color:var(--surface);font-size:11px;height:42px}
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode) td.schedule-cell) {border:3px solid var(--surface);border-radius:11px;background-clip:padding-box}
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode) tbody tr:hover th) {background:var(--tint)}
+  @media(max-width:1050px){
+    .overview {grid-template-columns:1.8fr 1fr 1fr;gap:9px}
+    .stat {padding:14px;gap:9px}
+    .tools>span {display:none}
+  }
+  @media(max-width:767px){
+    .planner {padding:10px;gap:10px}
+    .overview {grid-template-columns:1fr 1fr}
+    .month {grid-column:1/-1;min-height:126px;padding:16px}
+    .arrows {right:10px;top:10px}
+    .arrows button {width:35px;min-height:35px}
+    .heading h2 {font-size:27px}
+    .site {order:3;width:100%}
+    .site select {flex:1}
+    .stat {font-size:12px;padding:12px}
+    .stat svg {width:32px;height:32px;padding:7px}
+    .stat strong {font-size:25px}
+    .guide {display:none}
+    .tools>button {flex:auto;font-size:12px;padding-inline:9px;margin:0}
+    .tools>button[role=switch] {justify-content:space-between;padding-inline:16px}
+  }
+}
+@media screen {
+  .planner :global(.schedule-desktop-view:not(.schedule-pdf-mode) .legend) {display:none}
+  .planner .stat strong {font-size:clamp(23px,2.4vw,36px)}
+  .planner :is(.period,.site) select {background:transparent!important;color:inherit!important}
+  .planner .tools>button:not([role=switch]) {background:var(--surface)!important;color:var(--ink)!important}
+  .planner .tools>button:not([role=switch]):hover {background:var(--tint)!important}
+  @media(max-width:767px){.period select {font-size:25px!important}}
+}

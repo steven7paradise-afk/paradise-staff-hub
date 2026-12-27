@@ -45,7 +45,7 @@ export default async function NotificationsPage({
         currentUserId={session.user.id}
         currentUserName={session.user.name ?? ""}
         focusNotificationId={params.communication ?? null}
-        initialSection={params.section === "sent" ? "SENT" : "BLOG"}
+        initialSection={params.section === "sent" ? "SENT" : params.section === "attendance" ? "ATTENDANCE" : "ALL"}
         openCommunicationDirectly={params.direct === "1"}
         internalEmailUnread={internalEmailUnread}
         notifications={notifications.map(resultBonusNotificationText).map((notification) => ({

@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import styles from "./staff-inbox.module.css";
+import { DashboardSilk } from "./dashboard-silk";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowUpRight, X,
   BellRing,
   Bookmark,
   Building2,
@@ -210,7 +213,7 @@ export function NotificationManager({
   const canSend = role === "ZERO" || role === "SUPER_ADMIN" || role === "ADMIN" || role === "RESPONSABILE";
   const canUseInternalEmail = role === "ZERO" || role === "SUPER_ADMIN" || role === "ADMIN";
   const showBlogView = false;
-  const [sectionTab, setSectionTab] = useState<SectionTab>(initialSection);
+  const [sectionTab, setSectionTab] = useState<SectionTab>(initialSection === "SENT" ? "BLOG" : initialSection);
   const [selectedResponseIdForModal, setSelectedResponseIdForModal] = useState<string | null>(null);
   const [items, setItems] = useState(notifications);
 
@@ -228,6 +231,10 @@ export function NotificationManager({
     Boolean(focusNotificationId && initialActive?.id === focusNotificationId && !openCommunicationDirectly),
   );
 
+  const [limit, setLimit] = useState(30);
+  const [busyReading, setBusyReading] = useState(false);
+  const [readError, setReadError] = useState("");
+  const alertDialog = useRef<HTMLDialogElement>(null);
   const [filter, setFilter] = useState<Filter>("ALL");
   const [query, setQuery] = useState("");
   const [selectedSalon, setSelectedSalon] = useState<string>("ALL");
@@ -334,31 +341,36 @@ export function NotificationManager({
       .sort((a, b) => new Date(b.item.createdAt).getTime() - new Date(a.item.createdAt).getTime());
   }, [enrichedItems, filter, query, sectionTab, selectedSalon, selectedPerson, selectedCategoryFilter]);
 
-  async function markRead(notification: NotificationItem) {
-    if (notification.read) return;
-    setItems((current) => current.map((item) => (item.id === notification.id ? { ...item, read: true } : item)));
-    if (activeItem?.id === notification.id) {
-      setActiveItem((current) => (current ? { ...current, read: true } : current));
-    }
-    await fetch("/api/notifications/read", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: notification.id }),
-      keepalive: true,
-    });
-    router.refresh();
+  useEffect(() => { setLimit(30); }, [sectionTab, filter, query, selectedSalon, selectedPerson]);
+
+  function choose(section: SectionTab, nextFilter: Filter = "ALL") {
+    setSectionTab(section);
+    setFilter(nextFilter);
+    setQuery("");
+    setSelectedSalon("ALL");
+    setSelectedPerson("ALL");
+    setSelectedCategoryFilter("ALL");
   }
 
-  async function markAllRead() {
-    if (!stats.unread) return;
-    setItems((current) => current.map((item) => ({ ...item, read: true })));
-    setActiveItem((current) => current ? { ...current, read: true } : current);
-    await fetch("/api/notifications/read", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
-    });
-    router.refresh();
+  async function markRead(notification?: NotificationItem) {
+    if (notification?.read || (!notification && (!stats.unread || busyReading))) return;
+    if (!notification) setBusyReading(true);
+    setReadError("");
+    try {
+      const response = await fetch("/api/notifications/read", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(notification ? { id: notification.id } : {}), keepalive: true,
+      });
+      if (!response.ok) throw new Error();
+      const update = (item: NotificationItem) => notification && notification.id !== item.id ? item : {...item, read:true};
+      setItems(current => current.map(update));
+      setActiveItem(current => current ? update(current) : null);
+      router.refresh();
+    } catch {
+      setReadError("Lettura non registrata. Riprova.");
+    } finally {
+      if (!notification) setBusyReading(false);
+    }
   }
 
   async function submitComment() {
@@ -405,8 +417,7 @@ export function NotificationManager({
     if (!item.read) void markRead(item);
     if (isAttendanceNotification(item)) {
       setActiveItem(item);
-      const pauseExceeded = /pausa.*superat|superamento.*pausa/i.test(`${item.title} ${item.message}`);
-      window.alert(`${pauseExceeded ? "Attenzione: pausa superata" : "Avviso timbratura"}\n\n${item.message}`);
+      alertDialog.current?.showModal();
       return;
     }
     const meta = parseNotificationMetadata(item, recipients, locations);
@@ -632,121 +643,42 @@ export function NotificationManager({
 
   return (
     <>
-      <div className="w-full max-w-none space-y-6">
-        {/* AppShell mostra gia il titolo pagina: qui restano solo contesto e azioni. */}
-        <div className="notification-hero relative isolate overflow-hidden rounded-[24px] border border-white/10 bg-[linear-gradient(135deg,#17151a_0%,#24202a_70%,#31232b_100%)] px-5 py-6 text-white shadow-[0_18px_55px_rgba(32,18,25,0.16)] sm:px-7 lg:flex lg:items-center lg:justify-between">
-          <div className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-[#d96b94]/15 blur-3xl" />
-          <div className="relative z-10 flex items-center gap-3">
-            <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-white/10 bg-white/10 text-[#f4a8c6] shadow-inner">
-              <MessageSquareText className="size-5" />
-            </span>
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#f4a8c6]">Bacheca interna</p>
-              <h1 className="mt-1 text-2xl font-black tracking-tight">Comunicazioni</h1>
-              <p className="mt-1 text-sm font-semibold text-white/60">Messaggi ufficiali, avvisi operativi e conferme di lettura.</p>
-            </div>
-          </div>
+      <div className={styles.inbox}>
+        <header className={styles.top}>
+          <h1>Notifiche</h1>
+          {stats.unread > 0 && <button type="button" disabled={busyReading}
+            onClick={()=>{if(window.confirm("Segnare come lette tutte le notifiche, anche quelle fuori dai filtri?")) void markRead()}}>
+            <CheckCheck size={17}/>Segna tutte come lette
+          </button>}
+          {canSend && <button className={styles.primary} type="button" onClick={()=>router.push("/notifications/new")}>
+            <MailPlus size={18}/>Nuova comunicazione
+          </button>}
+        </header>
+        {readError && <p role="alert">{readError}</p>}
+        <section className={styles.summary} aria-label="Riepilogo notifiche">
+          <button type="button" className={styles.hero} onClick={()=>choose("ALL","UNREAD")}>
+            <DashboardSilk/>
+            <span><BellRing size={18}/>Da leggere</span><strong>{stats.unread}</strong>
+            <ArrowUpRight className={styles.arrow} size={20}/>
+            <img src="/logo.png" alt=""/>
+          </button>
+          <button type="button" onClick={()=>choose("ALL","URGENT")}><AlertTriangle/><span>Urgenti da leggere<strong>{stats.urgent}</strong></span></button>
+          {canUseInternalEmail ?
+            <button type="button" onClick={()=>router.push("/email")}><Mail/><span>Email da leggere<strong>{internalEmailUnread}</strong></span><ArrowUpRight className={styles.arrow}/></button> :
+            <button type="button" onClick={()=>choose("ATTENDANCE","UNREAD")}><Clock/><span>Timbrature da leggere<strong>{stats.attendanceUnread}</strong></span></button>}
+        </section>
 
-          <div className="relative z-10 mt-5 flex flex-col gap-2 sm:flex-row sm:items-center lg:mt-0">
-            {stats.unread > 0 ? (
-              <button type="button" onClick={() => void markAllRead()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.07] px-4 text-xs font-black text-white transition hover:bg-white/[0.13] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4a8c6]">
-                <CheckCheck className="size-4" /> Segna tutte lette
-              </button>
-            ) : null}
-            {canUseInternalEmail ? (
-              <button
-                type="button"
-                onClick={() => router.push("/email")}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] px-5 text-xs font-black text-white transition hover:bg-white/[0.15] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4a8c6]"
-              >
-                <Mail className="size-4" /> Apri Email
-              </button>
-            ) : null}
-            {canSend ? (
-              <button
-                type="button"
-                onClick={() => router.push("/notifications/new")}
-                className="notification-primary-action inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-xs font-black shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4a8c6]"
-              >
-                <MailPlus className="size-4" /> Nuova comunicazione
-              </button>
-            ) : null}
-          </div>
+        <div className={styles.tabs} role="group" aria-label="Sezioni notifiche">
+          {([
+            ["ALL","Tutte",stats.unread,BellRing],
+            ["BLOG","Comunicazioni",stats.blogUnread,Megaphone],
+            ["ATTENDANCE","Timbrature e pause",stats.attendanceUnread,Clock],
+            ["ORDERS","Ordini",stats.ordersUnread,ShoppingBag],
+          ] as const).map(([id,label,count,Icon])=>
+            <button key={id} type="button" aria-pressed={sectionTab===id} onClick={()=>choose(id)}>
+              <Icon size={16}/>{label}{count>0 && <span aria-label={count+" da leggere"}>{count}</span>}
+            </button>)}
         </div>
-
-        {/* Section Tabs (Blog vs Timbrature Separati) */}
-        <div role="tablist" aria-label="Sezioni comunicazioni" className="flex gap-2 overflow-x-auto rounded-2xl border border-black/[0.07] bg-white/75 p-2 shadow-sm backdrop-blur-xl">
-          {[
-            { id: "BLOG", label: "Comunicazioni ricevute", count: stats.blogUnread },
-            ...(canSend ? [{ id: "SENT", label: "Comunicazioni inviate", count: stats.blogUnread }] : []),
-            { id: "ATTENDANCE", label: "Timbrature e pause", count: stats.attendanceUnread },
-            { id: "ORDERS", label: "Ordini", count: stats.ordersUnread },
-            { id: "ALL", label: "Tutte", count: stats.unread },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={sectionTab === tab.id}
-              onClick={() => {
-                setSectionTab(tab.id as SectionTab);
-                if (tab.id === "ATTENDANCE") {
-                  const firstAttendance = items.find(isAttendanceAlert);
-                  if (firstAttendance) setActiveItem(firstAttendance);
-                } else if (tab.id === "ORDERS") {
-                  const firstOrder = enrichedItems.find(({ meta }) => meta.category.isOrder)?.item;
-                  if (firstOrder) setActiveItem(firstOrder);
-                } else if (tab.id === "BLOG") {
-                  const firstBlog = items.find((notification) => notification.type === "COMUNICAZIONE");
-                  if (firstBlog) setActiveItem(firstBlog);
-                } else if (tab.id === "SENT") {
-                  setSelectedSalon("ALL");
-                  setSelectedPerson("ALL");
-                  setSelectedCategoryFilter("ALL");
-                  const firstCommunication = items.find((notification) => notification.type === "COMUNICAZIONE");
-                  if (firstCommunication) setActiveItem(firstCommunication);
-                }
-              }}
-              className={cn(
-                "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-4 text-xs font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a74758]",
-                sectionTab === tab.id
-                  ? "bg-[#17151A] text-white shadow-sm"
-                  : "text-black/55 hover:bg-black/[0.04] hover:text-black"
-              )}
-            >
-              <span>{tab.label}</span>
-              <span className={cn("grid min-w-6 place-items-center rounded-full px-1.5 py-0.5 text-[10px] font-black", sectionTab === tab.id ? "bg-white/15 text-white" : tab.count > 0 ? "bg-[#fff0f6] text-[#a74758]" : "bg-black/[0.06] text-black/40")}>
-                {tab.count}
-              </span>
-            </button>
-          ))}
-        </div>
-
-        {/* Stats Metrics Cards */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-          {[
-            { label: "Comunicazioni da vedere", value: stats.blogUnread, icon: MessageSquareText, bg: "bg-pink-100 text-[#A74758]", action: () => { setSectionTab("BLOG"); setFilter("UNREAD"); } },
-            { label: "Totale non lette", value: stats.unread, icon: Mail, bg: "bg-violet-100 text-violet-700", action: () => { setSectionTab("ALL"); setFilter("UNREAD"); } },
-            { label: "Timbrature da vedere", value: stats.attendanceUnread, icon: BellRing, bg: "bg-rose-100 text-rose-700", action: () => { setSectionTab("ATTENDANCE"); setFilter("UNREAD"); } },
-            canUseInternalEmail
-              ? { label: "Email da leggere", value: internalEmailUnread, icon: Mail, bg: "bg-[#F8DCE9] text-[#A74770]", action: () => router.push("/email") }
-              : { label: "Urgenti da vedere", value: stats.urgent, icon: AlertTriangle, bg: "bg-amber-100 text-amber-700", action: () => { setSectionTab("ALL"); setFilter("URGENT"); } },
-          ].map((metric) => {
-            const Icon = metric.icon;
-            return (
-              <button key={metric.label} type="button" onClick={metric.action} className="flex min-h-24 items-center gap-3.5 rounded-2xl border border-black/[0.07] bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#d96b94]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a74758] motion-reduce:transform-none sm:p-5">
-                <div className={cn("grid size-11 place-items-center rounded-md shrink-0", metric.bg)}>
-                  <Icon className="size-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-2xl font-black tracking-tight text-[#1F1F1F]">{metric.value}</p>
-                  <p className="text-xs font-bold text-black/50 truncate">{metric.label}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
         {/* MAIN CONTENT AREA */}
         {showBlogView ? (
           /* BLOG READER VIEW (2 Columns) */
@@ -1227,103 +1159,55 @@ export function NotificationManager({
             </div>
           </div>
         ) : (
-          /* TRADITIONAL LIST VIEW */
-          <Card className="notification-register overflow-hidden rounded-[24px] border border-black/[0.07] bg-white p-0 shadow-[0_16px_45px_rgba(45,25,35,0.07)]">
-            <div className="notification-register-header flex flex-col gap-4 border-b border-black/[0.06] bg-white p-5 lg:flex-row lg:items-center lg:justify-between sm:p-6">
-              <div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#a74758]">Registro notifiche</p><h3 className="mt-1 text-xl font-black text-[#1F1F1F]">
-                {sectionTab === "ORDERS"
-                  ? "Notifiche ordini"
-                  : sectionTab === "ATTENDANCE"
-                    ? "Timbrature e pause"
-                  : filter === "URGENT"
-                    ? "Comunicazioni urgenti da vedere"
-                    : filter === "IMPORTANT"
-                      ? "Comunicazioni importanti"
-                      : filter === "UNREAD"
-                        ? "Comunicazioni non lette"
-                        : "Tutte le comunicazioni"}
-              </h3><p className="mt-1 text-xs font-semibold text-black/45">{filteredItems.length} risultati nella vista corrente</p></div>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <div className="flex min-h-11 items-center rounded-xl bg-black/[0.04] p-1">
-                  {[["ALL", "Tutte"], ["UNREAD", `Non lette ${stats.unread}`], ["URGENT", `Urgenti ${stats.urgent}`], ["IMPORTANT", "Importanti"]].map(([value, label]) => (
-                    <button key={value} type="button" onClick={() => setFilter(value as Filter)} className={cn("min-h-9 rounded-lg px-3 text-[11px] font-black transition", filter === value ? "bg-white text-[#17151A] shadow-sm" : "text-black/45 hover:text-black")}>{label}</button>
-                  ))}
-                </div>
-                <label className="relative block sm:w-80">
-                  <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-black/40" />
-                  <Field value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cerca comunicazione..." className="pl-11" />
-                </label>
+          <section className={styles.feed} aria-label="Elenco notifiche">
+            <div className={styles.toolbar}>
+              <label className={styles.search}>
+                <Search size={17}/>
+                <input type="search" aria-label="Cerca notifiche" placeholder="Cerca per titolo, persona o sede" value={query} onChange={event=>setQuery(event.target.value)} />
+              </label>
+              <div role="group" aria-label="Stato notifiche" className={styles.filters}>
+                {([["ALL","Tutte"],["UNREAD","Da leggere"],["URGENT","Urgenti"],["IMPORTANT","Importanti"]] as const).map(([value,label])=>
+                  <button type="button" key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}</button>)}
               </div>
             </div>
-
-            <div className="notification-register-list space-y-2 bg-[#f8f6f7] p-3 sm:p-4">
-              {filteredItems.length === 0 ? (
-                <div className="p-6 text-sm font-semibold text-black/50">Nessuna comunicazione trovata.</div>
-              ) : (
-                filteredItems.map(({ item: notification, meta }) => {
-                  const CategoryIcon = meta.category.Icon;
-                  const statusInfo = notificationStatus(notification);
-
-                  return (
-                    <button
-                      key={notification.id}
-                      data-notification-unread={!notification.read ? "true" : "false"}
-                      className={cn(
-                        "notification-register-item relative grid min-h-28 w-full gap-4 rounded-2xl border border-black/[0.06] bg-white p-4 text-left shadow-sm transition hover:border-[#d96b94]/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a74758] md:grid-cols-[56px_1fr_auto] md:items-center sm:p-5",
-                        !notification.read && "bg-[#fff9fc] ring-1 ring-[#f3ccdc]",
-                        meta.category.borderLeft
-                      )}
-                      onClick={() => selectCommunication(notification)}
-                      onContextMenu={(event) => {
-                        event.preventDefault();
-                        void deleteNotification(notification);
-                      }}
-                    >
-                      <div className={cn("grid size-12 place-items-center rounded-xl shrink-0", meta.category.iconBg)}>
-                        <CategoryIcon className={cn("size-5", meta.category.iconText)} />
-                      </div>
-                      <div className="min-w-0 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {isImportant(notification) ? (
-                            <span className="rounded-full bg-pink-100 px-2 py-0.5 text-[10px] font-bold uppercase text-[#E13D81]">
-                              Importante
-                            </span>
-                          ) : null}
-                          <span className={cn("rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider", meta.category.badge)}>
-                            {meta.category.label}
-                          </span>
-                          {meta.salonName && meta.salonColor && (
-                            <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase", meta.salonColor.badge)}>
-                              <Building2 className="size-3" />
-                              {meta.salonName}
-                            </span>
-                          )}
-                          {meta.personName && meta.personColor && (
-                            <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase", meta.personColor.badge)}>
-                              <span className={cn("grid size-4 place-items-center rounded-full text-[9px] font-black", meta.personColor.avatarBg)}>
-                                {meta.personInitials}
-                              </span>
-                              {meta.personName}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2"><p className="text-base font-black text-[#1F1F1F]">{displayNotificationTitle(notification.title)}</p>{!notification.read ? <span className="size-2 shrink-0 rounded-full bg-[#d94d86]" aria-label="Non letta" /> : null}</div>
-                        <p className="text-xs font-semibold text-black/50">
-                          {dateLabel(notification.createdAt)}
-                        </p>
-                        <p className="line-clamp-2 text-xs font-medium text-black/70 leading-relaxed">{notification.message}</p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className={cn("rounded-full px-3 py-1 text-xs font-bold", statusInfo.className)}>{statusInfo.label}</span>
-                        <ChevronRight className="size-5 text-black/40" />
-                      </div>
-                    </button>
-                  );
-                })
-              )}
+            <div className={styles.listHead}>
+              <strong aria-live="polite">{filteredItems.length} {filteredItems.length===1?"notifica":"notifiche"}</strong>
+              <span>Più recenti prima</span>
             </div>
-          </Card>
+            {filteredItems.length===0 && <div className={styles.empty}>
+              <CheckCircle2 size={30}/><strong>{filter==="UNREAD" && !query ? "Nessuna notifica da leggere" : "Nessuna notifica trovata"}</strong>
+              <button type="button" onClick={()=>choose("ALL")}>Mostra tutte le notifiche</button>
+            </div>}
+            {filteredItems.slice(0,limit).map(({item,meta})=>{
+              const Icon = meta.category.Icon;
+              return <div key={item.id} className={styles.row} data-unread={!item.read}>
+                <button type="button" className={styles.open} onClick={()=>void selectCommunication(item)}
+                  onContextMenu={event=>{event.preventDefault(); void deleteNotification(item)}}>
+                  <span className={styles.icon}><Icon size={20}/></span>
+                  <span className={styles.body}>
+                    <span className={styles.meta}>{[meta.category.label,meta.salonName,meta.personName].filter(Boolean).join(" · ")}
+                      {!item.read && isUrgent(item) ? <b>Urgente</b> : isImportant(item) ? <b>Importante</b> : null}
+                      {!item.read && needsSignature(item) && <b>Da confermare</b>}
+                    </span>
+                    <strong>{displayNotificationTitle(item.title)}</strong>
+                    <span className={styles.excerpt}>{item.message}</span>
+                  </span>
+                  <time dateTime={item.createdAt} title={dateLabel(item.createdAt)}>{shortDateLabel(item.createdAt)}</time>
+                </button>
+                {!item.read ? <button className={styles.tick} type="button" onClick={()=>void markRead(item)}
+                  aria-label={"Segna come letta: "+item.title} title="Segna come letta"><Check size={17}/></button>
+                  : <span className={styles.done} title="Letta"><CheckCheck aria-label="Letta" size={17}/></span>}
+              </div>
+            })}
+            {limit<filteredItems.length && <button className={styles.more} type="button" onClick={()=>setLimit(n=>n+30)}>Mostra altre notifiche <ChevronDown size={16}/></button>}
+          </section>
         )}
+        <dialog ref={alertDialog} className={styles.notice} aria-labelledby="notice-title">
+          <form method="dialog"><button aria-label="Chiudi"><X size={20}/></button></form>
+          <h2 id="notice-title">{activeItem?.title}</h2>
+          {activeItem && <time>{dateLabel(activeItem.createdAt)}</time>}
+          <p>{activeItem?.message}</p>
+        </dialog>
       </div>
 
       {selectedResponseIdForModal && (

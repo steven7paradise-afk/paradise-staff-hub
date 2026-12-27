@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ChevronsLeft, ChevronsRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import styles from "./direction-sidebar.module.css";
 
@@ -116,7 +116,7 @@ export function SidebarFrame({
             aria-expanded={!isCollapsed}
             title={isCollapsed ? "Apri menu" : "Chiudi menu"}
           >
-            {isCollapsed ? <ChevronsRight className="size-4" /> : <ChevronsLeft className="size-4" />}
+            {isCollapsed ? <ChevronRight size={18} strokeWidth={2.4} /> : <ChevronLeft size={18} strokeWidth={2.4} />}
           </button>
         ) : null}
         {aside}

@@ -51,22 +51,35 @@
   }
 
   .frame .toggle {
-    top: 12px;
-    right: 10px;
+    top: 50px;
+    right: -22px;
     width: 44px;
     height: 44px;
-    border: 1px solid var(--direction-line);
-    border-radius: 18px;
-    background: var(--direction-hover);
-    color: var(--direction-muted);
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #311725;
+    isolation: isolate;
   }
 
-  .frame .toggle:hover,
-  .frame .toggle:active {
-    border-color: var(--direction-line);
-    background: var(--direction-hover);
-    color: var(--direction-ink);
+  .frame .toggle::before {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    z-index: -1;
+    border-radius: 50%;
+    background: #f6bed9;
+    box-shadow: 0 2px 9px #23132229;
+    transition: background-color 160ms, transform 160ms;
   }
+
+  .frame .toggle:hover::before {
+    background: #ffd5e9;
+    transform: scale(1.08);
+  }
+
+  .frame .toggle:active::before { transform: scale(.94); }
+  .frame .toggle:focus-visible { outline: 2px solid #ba4d83; outline-offset: -4px; }
 
   .content {
     transition-duration: 180ms;
@@ -349,20 +362,14 @@
     outline-offset: -2px;
   }
 
+  :global(.sidebar-collapsed) .frame .toggle { top: 42px; }
+
   :global(.sidebar-collapsed) .frame:global(.app-liquid-sidebar) {
     width: 72px;
   }
 
   :global(.sidebar-collapsed) .frame:global(.app-liquid-sidebar) > aside {
-    padding: 55px 7px 9px;
-  }
-
-  :global(.sidebar-collapsed) .frame .toggle {
-    right: calc(50% - 22px);
-  }
-
-  :global(.sidebar-collapsed) .fixedRail:global(.app-liquid-sidebar) > aside {
-    padding-top: 14px;
+    padding: 14px 7px 9px;
   }
 
   :global(.sidebar-collapsed) .frame .navigation :global(.sidebar-brand) {
@@ -371,10 +378,10 @@
   }
 
   :global(.sidebar-collapsed) .frame :global(.sidebar-brand-icon) {
-    width: 40px;
-    height: 40px;
-    padding: 6px;
-    border-radius: 10px;
+    width: 44px;
+    height: 44px;
+    padding: 5px;
+    border-radius: 14px;
     background: #faf9fa;
   }
 

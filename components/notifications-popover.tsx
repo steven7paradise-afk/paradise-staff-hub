@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { Bell, Building2, CheckCheck, ExternalLink } from "lucide-react";
+import { Bell, ArrowRight, CheckCheck, ChevronRight, X, ChevronLeft } from "lucide-react";
 import { parseNotificationMetadata } from "@/lib/notification-metadata";
 import { isAttendanceNotification, resolveNotificationActionUrl } from "@/lib/notification-action-url";
-import { cn } from "@/lib/utils";
+import { DashboardSilk } from "@/components/dashboard-silk";
+import { useRouter } from "next/navigation";
+import styles from "@/components/notifications-popover.module.css";
 import { loadLatestNotifications } from "@/lib/latest-notifications-client";
 
 type NotificationItem = {
@@ -23,6 +25,14 @@ export function NotificationsPopover({ userId, initialUnread = 0 }: { userId: st
   const [unreadCount, setUnreadCount] = useState(initialUnread);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const router = useRouter();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [detail, setDetail] = useState<NotificationItem|null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [readError, setReadError] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const fetching = useRef(false);
   const [fetchError, setFetchError] = useState(false);
 
@@ -38,6 +48,7 @@ export function NotificationsPopover({ userId, initialUnread = 0 }: { userId: st
       setFetchError(true);
     } finally {
       fetching.current = false;
+      setLoaded(true);
     }
   }
 
@@ -48,199 +59,136 @@ export function NotificationsPopover({ userId, initialUnread = 0 }: { userId: st
   }, [userId]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === "Escape") closePanel();
+    }
     function handleClickOutside(event: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [isOpen]);
 
-  async function markAllAsRead() {
+  function closePanel() {
+    setIsOpen(false);
+    trigger.current?.focus();
+  }
+
+  async function recordRead(item?: NotificationItem) {
+    setSaving(true);
+    setReadError(false);
     try {
-      await fetch("/api/notifications/read", {
+      const response = await fetch("/api/notifications/read", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify(item ? { id: item.id } : {}),
+        keepalive: true,
       });
-      setUnreadCount(0);
-      setItems((prev) => prev.map((item) => ({ ...item, read: true })));
-    } catch (e) {
-      console.error(e);
+      if (!response.ok) throw new Error();
+      setUnreadCount(count => item ? Math.max(0, count - 1) : 0);
+      setItems(current => current.map(n => item && n.id !== item.id ? n : { ...n, read: true }));
+      router.refresh();
+    } catch {
+      setReadError(true);
+    } finally {
+      setSaving(false);
+      setConfirm(false);
     }
   }
 
-  async function handleNotificationClick(item: NotificationItem) {
-    if (!item.read) {
-      await fetch("/api/notifications/read", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: item.id }),
-        keepalive: true,
-      }).catch(() => null);
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-      setItems((prev) => prev.map((n) => (n.id === item.id ? { ...n, read: true } : n)));
-    }
-    setIsOpen(false);
+  function openItem(item: NotificationItem) {
+    if (!item.read) void recordRead(item);
     if (isAttendanceNotification(item)) {
-      const pauseExceeded = /pausa.*superat|superamento.*pausa/i.test(`${item.title} ${item.message}`);
-      window.alert(`${pauseExceeded ? "Attenzione: pausa superata" : "Avviso timbratura"}\n\n${item.message}`);
+      setDetail(item);
       return;
     }
     const meta = parseNotificationMetadata(item);
+    setIsOpen(false);
     window.location.assign(resolveNotificationActionUrl(item, { isOrder: meta.category.isOrder }));
   }
 
-  function formatTime(iso?: string | null) {
-    if (!iso) return "";
-    try {
-      const date = new Date(iso);
-      if (isNaN(date.getTime())) return "";
-      return date.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
-    } catch {
-      return "";
-    }
-  }
-
   return (
-    <div className="relative" ref={containerRef}>
-      <button
-        type="button"
+    <div className={styles.root} ref={containerRef}
+      onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setIsOpen(false); }}>
+      <button ref={trigger} type="button" className={styles.bell} aria-label="Notifiche"
+        aria-expanded={isOpen} aria-controls={isOpen ? id : undefined}
         onClick={() => {
-          setIsOpen((prev) => !prev);
-          if (!isOpen) fetchNotifications();
-        }}
-        className="relative grid size-10 place-items-center rounded-2xl bg-white/90 text-slate-800 shadow-sm ring-1 ring-black/5 transition-all duration-300 hover:scale-105 hover:bg-white hover:shadow-md dark:bg-white dark:text-[#171719] dark:ring-white/20 dark:hover:bg-[#f3edf0] active:scale-95"
-        aria-label="Notifiche"
-      >
-        <Bell className="size-5 transition-transform duration-300 hover:rotate-12 text-[#4E382C] dark:text-white" />
-        {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 grid min-w-5 h-5 place-items-center rounded-full bg-[#C66170] px-1.5 text-[10px] font-black text-white shadow-sm animate-pulse-soft">
-            {unreadCount > 99 ? "99+" : unreadCount}
-          </span>
-        )}
+          if (!isOpen) {
+            setConfirm(false);
+            setDetail(null);
+            setReadError(false);
+            void fetchNotifications();
+          }
+          setIsOpen(!isOpen);
+        }}>
+        <Bell size={19}/>
+        {unreadCount > 0 && <span>{unreadCount > 99 ? "99+" : unreadCount}</span>}
       </button>
-
       {isOpen && (
-        <div className="absolute right-0 top-12 z-50 w-80 sm:w-96 rounded-2xl border border-[#E8D8CF] bg-white p-4 shadow-2xl space-y-3 dark:border-white/10 dark:bg-[#1F1F1F]">
-          <div className="flex items-center justify-between border-b border-[#E8D8CF] pb-3 dark:border-white/10">
-            <div className="flex items-center gap-2">
-              <Bell className="size-4 text-[#C66170]" />
-              <h4 className="font-serif text-base font-bold text-[#1F1F1F] dark:text-white">
-                Notifiche & Avvisi
-              </h4>
-              {unreadCount > 0 && (
-                <span className="rounded-full bg-[#FFF1F6] px-2 py-0.5 text-[10px] font-black text-[#B9476D]">
-                  {unreadCount} nuove
-                </span>
-              )}
+        <section className={styles.panel} id={id} aria-label="Notifiche recenti">
+          <header className={styles.cover}>
+            <DashboardSilk/>
+            <div><h2>Notifiche</h2><span aria-live="polite">{unreadCount ? unreadCount+" da leggere" : loaded && !fetchError ? "Tutte lette" : "Avvisi recenti"}</span></div>
+            <button type="button" aria-label="Chiudi notifiche" onClick={closePanel}><X size={18}/></button>
+          </header>
+          {fetchError && <div role="status" className={styles.feedback}>Aggiornamento non riuscito.
+            <button type="button" onClick={()=>void fetchNotifications()}>Riprova</button></div>}
+          {readError && <p role="alert" className={styles.feedback}>Lettura non registrata. Riprova.</p>}
+          {detail ? (
+            <div className={styles.detail}>
+              <button type="button" onClick={()=>setDetail(null)}><ChevronLeft size={16}/>Indietro</button>
+              <h3>{detail.title}</h3>
+              <time dateTime={detail.createdAt}>{stamp.format(new Date(detail.createdAt))}</time>
+              <p>{detail.message}</p>
             </div>
-
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={markAllAsRead}
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#C66170] hover:underline"
-                title="Segna tutte come lette"
-              >
-                <CheckCheck className="size-3.5" />
-                <span>Lette</span>
-              </button>
-            )}
-          </div>
-
-          {fetchError && <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Impossibile aggiornare le notifiche. I dati già caricati restano disponibili.<button type="button" onClick={() => void fetchNotifications()} className="mt-2 block min-h-9 font-semibold underline">Riprova</button></div>}
-          <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
-            {items.length > 0 ? (
-              items.map((item) => {
+          ) : <>
+            <div className={styles.actions}>
+              {confirm ? <>
+                <strong>Segnare tutte come lette?</strong>
+                <button type="button" disabled={saving} onClick={()=>setConfirm(false)}>Annulla</button>
+                <button type="button" disabled={saving} onClick={()=>void recordRead()}>Conferma</button>
+              </> : <>
+                <strong>Recenti</strong>
+                {unreadCount > 0 && <button type="button" disabled={saving} onClick={()=>setConfirm(true)}>
+                  <CheckCheck size={16}/>Segna tutte come lette
+                </button>}
+              </>}
+            </div>
+            <div className={styles.stream}>
+              {items.map(item => {
                 const meta = parseNotificationMetadata(item);
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => void handleNotificationClick(item)}
-                    className={cn(
-                      "group relative rounded-xl p-3 text-left transition cursor-pointer border-l-4 space-y-1.5",
-                      meta.category.borderLeft,
-                      !item.read
-                        ? "bg-[#FFF8FA] border-t border-r border-b border-[#FAD0E0] dark:bg-white/5"
-                        : "bg-[#FFFDFC] border-t border-r border-b border-[#E8D8CF]/60 hover:bg-[#FFF7F3] dark:bg-transparent dark:border-white/10"
-                    )}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className={cn("rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider", meta.category.badge)}>
-                          {meta.category.label}
-                        </span>
-                      </div>
-                      <span className="text-[10px] font-semibold text-[#8D5E49] dark:text-neutral-400">
-                        {formatTime(item.createdAt)}
-                      </span>
-                    </div>
-
-                    <p className={`text-xs font-bold ${!item.read ? "text-[#9E2B4D] dark:text-pink-300" : "text-[#3A2A23] dark:text-white"}`}>
-                      {item.title}
-                    </p>
-
-                    <p className="line-clamp-2 text-xs font-medium text-[#6F625C] dark:text-neutral-300">
-                      {item.message}
-                    </p>
-
-                    {/* Salone & Persona Pills */}
-                    {(meta.salonName || meta.personName) && (
-                      <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-black/5 dark:border-white/5">
-                        {meta.salonName && meta.salonColor && (
-                          <span className={cn("inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[8px] font-extrabold uppercase", meta.salonColor.badge)}>
-                            <Building2 className="size-2.5" />
-                            {meta.salonName}
-                          </span>
-                        )}
-                        {meta.personName && meta.personColor && (
-                          <span className={cn("inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[8px] font-extrabold uppercase", meta.personColor.badge)}>
-                            <span className={cn("grid size-3 place-items-center rounded-full text-[7px] font-black", meta.personColor.avatarBg)}>
-                              {meta.personInitials}
-                            </span>
-                            {meta.personName}
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    {!isAttendanceNotification(item) && (item.actionUrl || item.type === "COMUNICAZIONE") && (
-                      <Link
-                        href={resolveNotificationActionUrl(item, { isOrder: meta.category.isOrder })}
-                        onClick={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          void handleNotificationClick(item);
-                        }}
-                        className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#B9476D] hover:underline"
-                      >
-                        <span>Apri dettaglio</span>
-                        <ExternalLink className="size-3" />
-                      </Link>
-                    )}
-                  </div>
-                );
-              })
-            ) : (
-              <div className="py-8 text-center text-xs font-semibold text-[#8D5E49] dark:text-neutral-400">
-                Nessuna notifica recente.
-              </div>
-            )}
-          </div>
-
-          <div className="border-t border-[#E8D8CF] pt-2 flex items-center justify-between dark:border-white/10">
-            <Link
-              href="/notifications"
-              onClick={() => setIsOpen(false)}
-              className="text-xs font-bold text-[#8D5E49] hover:text-[#1F1F1F] dark:text-neutral-300 dark:hover:text-white"
-            >
-              Vedi tutte le comunicazioni →
-            </Link>
-          </div>
-        </div>
+                const Icon = meta.category.Icon;
+                return <button type="button" key={item.id} className={styles.row} data-unread={!item.read}
+                    disabled={saving} onClick={()=>openItem(item)}>
+                  <span className={styles.icon}><Icon size={18}/>{!item.read && <i aria-label="Da leggere"/>}</span>
+                  <span className={styles.copy}>
+                    <span className={styles.line}><span>{meta.category.label}</span>
+                      <time dateTime={item.createdAt}>{stamp.format(new Date(item.createdAt))}</time>
+                    </span>
+                    <strong>{item.title}</strong>
+                    <span className={styles.excerpt}>{item.message}</span>
+                    {(meta.salonName || meta.personName) && <small>{[meta.salonName,meta.personName].filter(Boolean).join(" · ")}</small>}
+                  </span>
+                  <ChevronRight className={styles.chevron} size={16}/>
+                </button>;
+              })}
+              {!items.length && !fetchError && <p className={styles.empty}>{loaded ? "Nessuna notifica recente" : "Caricamento…"}</p>}
+            </div>
+          </>}
+          <footer className={styles.footer}><Link href="/notifications" onClick={()=>setIsOpen(false)}>Vedi tutte le notifiche<ArrowRight size={17}/></Link></footer>
+        </section>
       )}
     </div>
   );
 }
+
+const stamp = new Intl.DateTimeFormat("it-IT", {
+  day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", timeZone:"Europe/Rome",
+});

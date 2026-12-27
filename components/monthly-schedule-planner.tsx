@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   CalendarDays,
+  Clock3,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -25,6 +26,8 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import styles from "./staff-planning.module.css";
+import { DashboardSilk } from "./dashboard-silk";
 import { schedulePeriod } from "@/lib/schedule-visibility";
 import { ScheduleHistory } from "@/components/schedule-history";
 import { Button, Field } from "@/components/ui";
@@ -1362,94 +1365,54 @@ export function MonthlySchedulePlanner({
   const editorIsExternalCommitment = Boolean(editorAssignment?.locationId && editorAssignment.locationId !== selectedLocationId);
   const editorCanChangeTime = !editorIsExternalCommitment && categoryAllowsTimeEdit(editorCategory);
   const mobileSelectedDay = Math.min(selectedDay, days);
-  const assignedShiftCount = activeWorkers.reduce(
-    (total, worker) => total + monthDays.filter((day) => Boolean(assignments[assignmentKey(worker.id, day)])).length,
-    0,
-  );
+  const plannedMinutes = activeWorkers.reduce((total, worker) => total + workerTotalMinutes(worker.id), 0);
   const selectedDayShiftCount = activeWorkers.filter((worker) => Boolean(assignments[assignmentKey(worker.id, mobileSelectedDay)])).length;
   const selectedDayDate = new Date(year, month, mobileSelectedDay);
   const controlClass = "min-h-12 w-full rounded-2xl border border-black/10 bg-white px-4 text-sm font-semibold text-black outline-none transition focus:border-paradise-pink focus:ring-4 focus:ring-paradise-pink/20 dark:border-white/10 dark:bg-neutral-800 dark:text-white";
 
+  function scrollWeek(direction: number) {
+    const scroller = tableRef.current?.querySelector(".schedule-scroll");
+    const width = scroller?.querySelector(".day-head")?.getBoundingClientRect().width;
+    if (scroller && width) scroller.scrollBy({left: direction * width * 7,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+  }
+
   return (
-    <div className="space-y-5 pb-20 sm:pb-8">
-      <section className="no-print overflow-hidden rounded-[28px] border border-[#eadde3] bg-white shadow-[0_18px_55px_rgba(89,52,68,0.08)] dark:border-white/10 dark:bg-neutral-900">
-        <div className="bg-gradient-to-br from-[#fff8fb] via-white to-[#f8edf2] px-4 py-5 sm:px-6 sm:py-6 dark:from-neutral-900 dark:via-neutral-900 dark:to-neutral-800">
-          <div className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-            <div className="max-w-xl">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[#9a667b] dark:text-paradise-pink">
-                <CalendarDays className="size-4" />
-                Planning mensile
-              </div>
-              <h2 className="mt-2 text-2xl font-black tracking-tight text-[#2f2429] sm:text-3xl dark:text-white">
-                {monthNames[month]} {year}
-              </h2>
-              <p className="mt-2 text-sm text-black/55 dark:text-white/55">{editingEnabled ? "Scegli un turno e assegnalo allo staff, anche trascinando più celle." : "Consulta turni, giorni e ore. Attiva Modifica solo quando devi intervenire."}</p>
-            </div>
-            <div className="grid grid-cols-3 gap-2 sm:min-w-[390px]">
-              <div className="rounded-2xl border border-black/5 bg-white/80 px-3 py-3 dark:border-white/10 dark:bg-white/5">
-                <MapPin className="size-4 text-[#b85b80]" />
-                <p className="mt-2 truncate text-xs text-black/45 dark:text-white/45">Salone</p>
-                <p className="truncate text-sm font-bold">{selectedLocation?.name ?? "—"}</p>
-              </div>
-              <div className="rounded-2xl border border-black/5 bg-white/80 px-3 py-3 dark:border-white/10 dark:bg-white/5">
-                <Users className="size-4 text-[#b85b80]" />
-                <p className="mt-2 text-xs text-black/45 dark:text-white/45">Persone</p>
-                <p className="text-sm font-bold">{activeWorkers.length}</p>
-              </div>
-              <div className="rounded-2xl border border-black/5 bg-white/80 px-3 py-3 dark:border-white/10 dark:bg-white/5">
-                <CheckCircle2 className="size-4 text-emerald-600" />
-                <p className="mt-2 text-xs text-black/45 dark:text-white/45">Turni inseriti</p>
-                <p className="text-sm font-bold">{assignedShiftCount}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 border-t border-black/5 px-4 py-5 sm:px-6 lg:grid-cols-[1fr_minmax(310px,1.3fr)_auto] lg:items-end dark:border-white/10">
-          <label className="col-span-2 space-y-2 lg:col-span-1">
-            <span className="text-xs font-bold text-black/55 dark:text-white/55">Salone</span>
-            <select className={controlClass} disabled={loadingMonth} value={selectedLocationId} onChange={(event) => setScheduleLocation(event.target.value)}>
-              {activeLocations.length === 0 ? <option value="">Nessun salone attivo</option> : null}
-              {activeLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
-            </select>
-          </label>
-          <div className="col-span-2 space-y-2 lg:col-span-1">
-            <label htmlFor="planning-period" className="block text-xs font-bold text-black/55 dark:text-white/55">
-              {loadingMonth ? "Caricamento turni…" : "Mese e anno"}
-            </label>
-            <div className="flex items-center gap-2">
-              <button type="button" aria-label="Mese precedente" disabled={busy || !canNavigate(previous)}
-                className="grid size-12 shrink-0 place-items-center rounded-2xl border border-black/10 hover:bg-pink-50 disabled:opacity-30 dark:border-white/10 dark:hover:bg-white/10"
-                onClick={() => setScheduleMonth(previous)}><ChevronLeft className="size-5" /></button>
-              <select id="planning-period" className={controlClass + " min-w-0"} value={period} disabled={busy}
-                onChange={(event) => setScheduleMonth(event.target.value)}>
-                {periods.map((item) => (
-                  <option key={schedulePeriod(item)} value={schedulePeriod(item)}>{monthNames[item.month]} {item.year}</option>
-                ))}
-              </select>
-              <button type="button" aria-label="Mese successivo" disabled={busy || !canNavigate(next)}
-                className="grid size-12 shrink-0 place-items-center rounded-2xl border border-black/10 hover:bg-pink-50 disabled:opacity-30 dark:border-white/10 dark:hover:bg-white/10"
-                onClick={() => setScheduleMonth(next)}><ChevronRight className="size-5" /></button>
-            </div>
-          </div>
-          <Button className="col-span-2 w-full lg:col-span-1 lg:w-auto" onClick={downloadPdf} disabled={exporting || !selectedLocationId}>
-            <Download className="size-4" />
-            {exporting ? "Creazione..." : "Scarica PDF"}
-          </Button>
-        </div>
+    <div className={styles.planner}>
+      <section className={`no-print ${styles.heading}`}>
+        <h2>Turnistica</h2>
+        <label className={styles.site}>
+          <MapPin size={17} />
+          <select aria-label="Salone" disabled={busy} value={selectedLocationId} onChange={(event) => setScheduleLocation(event.target.value)}>
+            {activeLocations.length === 0 && <option value="">Nessun salone attivo</option>}
+            {activeLocations.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}
+          </select>
+        </label>
+        <button type="button" onClick={downloadPdf} disabled={exporting || !selectedLocationId}>
+          <Download size={17}/>{exporting ? "Creazione…" : "Scarica PDF"}
+        </button>
       </section>
-
-      {canEditPlanning ? (
-        <div className={`no-print flex flex-col gap-3 rounded-2xl border px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between ${editMode ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-black/10 bg-white text-[#4e4147] dark:border-white/10 dark:bg-neutral-900 dark:text-white"}`}>
-          <div className="flex items-start gap-3">
-            <span className={`mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl ${editMode ? "bg-emerald-600 text-white" : "bg-[#f2e9ed] text-[#7d5d6a] dark:bg-white/10 dark:text-white/70"}`}>
-              {editMode ? <Pencil className="size-4" /> : <Eye className="size-4" />}
-            </span>
-            <span>
-              <strong className="block text-sm">{editMode ? "Modifica attiva" : "Solo visualizzazione"}</strong>
-              <span className="mt-0.5 block text-xs opacity-65">{editMode ? "Puoi assegnare, cambiare ed eliminare i turni." : "Il planning è protetto da modifiche accidentali."}</span>
-            </span>
+      <section aria-label="Riepilogo mensile" className={`no-print ${styles.overview}`}>
+        <div className={styles.month}>
+          <DashboardSilk/>
+          <label htmlFor="planning-period"><CalendarDays size={17}/>{loadingMonth ? "Caricamento turni…" : "Planning mensile"}</label>
+          <div className={styles.period}>
+            <select id="planning-period" value={period} disabled={busy} onChange={event => setScheduleMonth(event.target.value)}>
+              {periods.map(item => <option key={schedulePeriod(item)} value={schedulePeriod(item)}>{monthNames[item.month].slice(0,1)+monthNames[item.month].slice(1).toLowerCase()} {item.year}</option>)}
+            </select>
+            <ChevronDown size={18}/>
           </div>
+          <div className={styles.arrows}>
+            <button type="button" aria-label="Mese precedente" disabled={busy || !canNavigate(previous)} onClick={() => setScheduleMonth(previous)}><ChevronLeft size={19}/></button>
+            <button type="button" aria-label="Mese successivo" disabled={busy || !canNavigate(next)} onClick={() => setScheduleMonth(next)}><ChevronRight size={19}/></button>
+          </div>
+        </div>
+        <div className={styles.stat}><Users/><div>Persone<strong>{activeWorkers.length}</strong></div></div>
+        <div className={styles.stat}><Clock3/><div>Ore pianificate<strong>{formatHours(plannedMinutes)}</strong></div></div>
+      </section>
+      {canEditPlanning ? (
+        <div className={`no-print ${styles.tools}`}>
+          <span>{editMode ? <Pencil size={17}/> : <Eye size={17}/>}{editMode ? "Modifica attiva" : "Solo visualizzazione"}</span>
           <ScheduleHistory key={period+selectedLocationId} site={selectedLocationId} name={selectedLocation?.name ?? ""} month={period} />
           <Button variant="soft" className="shrink-0" onClick={requestSync} disabled={busy || syncing}>
             <RefreshCw aria-hidden className={syncing ? "size-4 motion-safe:animate-spin" : "size-4"} />
@@ -1534,7 +1497,7 @@ export function MonthlySchedulePlanner({
 
       <section className="no-print rounded-[28px] border border-black/10 bg-white p-4 shadow-[0_14px_45px_rgba(89,52,68,0.06)] md:hidden dark:border-white/10 dark:bg-neutral-900">
         <div className="flex gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#2f2429] text-sm font-black text-white dark:bg-white dark:text-black">2</span>
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#2f2429] text-sm font-black text-white dark:bg-white dark:text-black">{editingEnabled ? "2" : <CalendarDays size={17}/>}</span>
           <div>
             <h3 className="text-lg font-black">{editingEnabled ? "Assegna i turni" : "Turni del giorno"}</h3>
             <p className="mt-1 text-sm text-black/50 dark:text-white/50">{editingEnabled ? "Scegli il giorno e tocca una persona." : "Scorri i giorni per consultare il planning."}</p>
@@ -1603,64 +1566,6 @@ export function MonthlySchedulePlanner({
           {activeWorkers.length === 0 ? <p className="rounded-2xl bg-[#fbf7f9] px-4 py-8 text-center text-sm text-black/50 dark:bg-white/5 dark:text-white/50">Nessuna persona assegnata a questo salone.</p> : null}
         </div>
       </section>
-
-      <div className="no-print grid gap-3 lg:grid-cols-3">
-        {editingEnabled ? (
-          <details className="group rounded-2xl border border-black/10 bg-white dark:border-white/10 dark:bg-neutral-900">
-            <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-3 font-bold marker:hidden">
-              <span className="grid size-10 place-items-center rounded-xl bg-paradise-softPink/45 text-[#a84f73]"><WandSparkles className="size-5" /></span>
-              <span className="flex-1">Assegnazione rapida<span className="block text-xs font-normal text-black/45 dark:text-white/45">Compila più giorni insieme</span></span>
-              <ChevronDown className="size-4 transition group-open:rotate-180" />
-            </summary>
-            <div className="space-y-3 border-t border-black/5 p-4 dark:border-white/10">
-              <label className="block space-y-1.5"><span className="text-xs font-bold text-black/50 dark:text-white/50">Personale</span><select className={controlClass} value={bulkWorkerId} onChange={(event) => setBulkWorkerId(event.target.value)}><option value="all">Tutto lo staff</option>{activeWorkers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}</select></label>
-              <label className="block space-y-1.5"><span className="text-xs font-bold text-black/50 dark:text-white/50">Giorni</span><select className={controlClass} value={bulkDaysMode} onChange={(event) => setBulkDaysMode(event.target.value)}><option value="mon-sat">Da lunedì a sabato</option><option value="mon-fri">Da lunedì a venerdì</option><option value="all">Tutti i giorni</option></select></label>
-              <label className="block space-y-1.5"><span className="text-xs font-bold text-black/50 dark:text-white/50">Celle da modificare</span><select className={controlClass} value={bulkOverwriteMode} onChange={(event) => setBulkOverwriteMode(event.target.value)}><option value="empty">Solo quelle vuote</option><option value="overwrite">Tutte, sostituendo i turni</option></select></label>
-              <div className="grid grid-cols-2 gap-2"><Button onClick={applyBulkAssignment}><Sparkles className="size-4" />Applica</Button><Button variant="soft" onClick={clearBulkAssignment}>Svuota</Button></div>
-            </div>
-          </details>
-        ) : null}
-
-        <details className="group rounded-2xl border border-black/10 bg-white dark:border-white/10 dark:bg-neutral-900">
-          <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-3 font-bold marker:hidden">
-            <span className="grid size-10 place-items-center rounded-xl bg-[#f1ecff] text-[#7054a8]"><UserPlus className="size-5" /></span>
-            <span className="flex-1">Staff di altri saloni<span className="block text-xs font-normal text-black/45 dark:text-white/45">Aggiungi collaboratori esterni</span></span>
-            <ChevronDown className="size-4 transition group-open:rotate-180" />
-          </summary>
-          <div className="border-t border-black/5 p-4 dark:border-white/10">
-            {editingEnabled && availableExternalWorkers.length > 0 ? (
-              <select className={controlClass} value="" onChange={(event) => { if (event.target.value) void addExternalWorker(event.target.value); }}>
-                <option value="">Seleziona una persona…</option>
-                {availableExternalWorkers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}
-              </select>
-            ) : null}
-            <div className="mt-3 space-y-2">
-              {selectedExtraWorkerIds.map((workerId) => {
-                const worker = employees.find((item) => item.id === workerId);
-                if (!worker) return null;
-                const workerLocation = locations.find((location) => location.id === worker.locationId);
-                return <div key={workerId} className="flex items-center gap-2 rounded-xl bg-[#faf7f8] px-3 py-2 text-sm dark:bg-white/5"><span className="min-w-0 flex-1 truncate font-bold">{worker.name}<span className="ml-2 font-normal text-black/40 dark:text-white/40">{workerLocation?.name}</span></span>{editingEnabled ? <button type="button" onClick={() => removeExternalWorker(workerId)} className="grid size-8 place-items-center rounded-full bg-white text-black/45 shadow-sm dark:bg-neutral-800" aria-label={`Rimuovi ${worker.name}`}><X className="size-4" /></button> : null}</div>;
-              })}
-              {selectedExtraWorkerIds.length === 0 ? <p className="text-sm text-black/45 dark:text-white/45">Nessuna persona aggiunta da altri saloni.</p> : null}
-            </div>
-          </div>
-        </details>
-
-        <details className="group rounded-2xl border border-black/10 bg-white dark:border-white/10 dark:bg-neutral-900">
-          <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-3 font-bold marker:hidden">
-            <span className="grid size-10 place-items-center rounded-xl bg-[#eef7f3] text-emerald-700"><Printer className="size-5" /></span>
-            <span className="flex-1">Stampa due saloni<span className="block text-xs font-normal text-black/45 dark:text-white/45">Un unico PDF comparativo</span></span>
-            <ChevronDown className="size-4 transition group-open:rotate-180" />
-          </summary>
-          <div className="space-y-3 border-t border-black/5 p-4 dark:border-white/10">
-            <select className={controlClass} value={secondPrintLocationId} onChange={(event) => setSecondPrintLocationId(event.target.value)}>
-              <option value="">Seleziona il secondo salone</option>
-              {activeLocations.filter((location) => location.id !== selectedLocationId).map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
-            </select>
-            <Button className="w-full" onClick={downloadTwoSalonsPdf} disabled={exporting || !selectedLocationId || activeLocations.length < 2}><Download className="size-4" />{exporting ? "Creazione..." : "Scarica PDF doppio"}</Button>
-          </div>
-        </details>
-      </div>
 
       {plannerMessage ? <p role="status" aria-live="polite" className="no-print flex items-start gap-2 rounded-2xl border border-black/5 bg-paradise-nude px-4 py-3 text-sm font-semibold dark:border-white/10 dark:bg-neutral-850 dark:text-white"><Info className="mt-0.5 size-4 shrink-0" />{plannerMessage}</p> : null}
 
@@ -1791,6 +1696,11 @@ export function MonthlySchedulePlanner({
         </div>
       ) : null}
  
+      <div className={`no-print ${styles.guide}`}>
+        <div>{visibleCategories.map(c => <span key={c.id} title={c.startTime && c.endTime ? c.startTime+" – "+c.endTime : c.name}><i style={{background:c.color}}/>{c.code} · {c.name}</span>)}</div>
+        <button type="button" aria-label="Scorri indietro di sette giorni" onClick={()=>scrollWeek(-1)}><ChevronLeft size={17}/></button>
+        <button type="button" aria-label="Scorri avanti di sette giorni" onClick={()=>scrollWeek(1)}><ChevronRight size={17}/></button>
+      </div>
       <div ref={tableRef} className="schedule-desktop-view print-surface hidden overflow-hidden rounded-[26px] border border-black/10 bg-white shadow-soft md:block dark:border-white/10 dark:bg-neutral-900">
         <div className="schedule-title border-b border-black/10 dark:border-white/10 bg-[#F4D8E5] px-6 py-5 text-[#523E48]">
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -1819,14 +1729,14 @@ export function MonthlySchedulePlanner({
                 <th className="worker-head sticky left-0 z-20 w-[220px] min-w-[220px] max-w-[220px] border border-black/10 dark:border-white/10 bg-[#f8f2f5] dark:bg-neutral-800 px-3 py-3 text-left text-sm font-bold">Staff</th>
                 <th className="border border-black/10 dark:border-white/10 bg-[#f8f2f5] dark:bg-neutral-800 px-2 py-3 text-center text-sm font-bold w-[65px] min-w-[65px] max-w-[65px]">Ore</th>
                 {monthDays.map((day) => (
-                  <th key={day} className="day-head border border-black/10 dark:border-white/10 bg-[#f8f2f5] dark:bg-neutral-800 text-sm font-semibold w-8 min-w-[32px] max-w-[32px]">{day}</th>
+                  <th key={day} data-weekend={[0,6].includes(new Date(year,month,day).getDay())} className="day-head border border-black/10 dark:border-white/10 bg-[#f8f2f5] dark:bg-neutral-800 text-sm font-semibold w-8 min-w-[32px] max-w-[32px]">{day}</th>
                 ))}
               </tr>
               <tr className="bg-white dark:bg-neutral-900">
                 <th className="worker-head sticky left-0 z-20 w-[220px] min-w-[220px] max-w-[220px] border border-black/10 dark:border-white/10 bg-white dark:bg-neutral-900" />
                 <th className="border border-black/10 dark:border-white/10 bg-white dark:bg-neutral-900 text-[10px] font-bold uppercase text-black/45 dark:text-white/45 w-[65px] min-w-[65px] max-w-[65px]">tot.</th>
                 {monthDays.map((day) => (
-                  <th key={day} className="day-head border border-black/10 dark:border-white/10 bg-white dark:bg-neutral-900 text-xs font-bold text-black/50 dark:text-white/50 w-8 min-w-[32px] max-w-[32px]">
+                  <th key={day} data-weekend={[0,6].includes(new Date(year,month,day).getDay())} className="day-head border border-black/10 dark:border-white/10 bg-white dark:bg-neutral-900 text-xs font-bold text-black/50 dark:text-white/50 w-8 min-w-[32px] max-w-[32px]">
                     {weekdayShort[new Date(year, month, day).getDay()]}
                   </th>
                 ))}
@@ -1867,7 +1777,7 @@ export function MonthlySchedulePlanner({
                             </button>
                           </div>
                         )}
-                        <span className="truncate">{worker.name.toUpperCase()}</span>
+                        <span className="truncate">{worker.name}</span>
                       </div>
                       <a
                         href={`/schedules/card?userId=${worker.id}&month=${month + 1}&year=${year}`}
@@ -1928,6 +1838,64 @@ export function MonthlySchedulePlanner({
             </div>
           ))}
         </div>
+      </div>
+
+      <div className={`no-print grid gap-3 ${editingEnabled ? "lg:grid-cols-3" : "sm:grid-cols-2"}`}>
+        {editingEnabled ? (
+          <details className="group rounded-2xl border border-black/10 bg-white dark:border-white/10 dark:bg-neutral-900">
+            <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-3 font-bold marker:hidden">
+              <span className="grid size-10 place-items-center rounded-xl bg-paradise-softPink/45 text-[#a84f73]"><WandSparkles className="size-5" /></span>
+              <span className="flex-1">Assegnazione rapida<span className="block text-xs font-normal text-black/45 dark:text-white/45">Compila più giorni insieme</span></span>
+              <ChevronDown className="size-4 transition group-open:rotate-180" />
+            </summary>
+            <div className="space-y-3 border-t border-black/5 p-4 dark:border-white/10">
+              <label className="block space-y-1.5"><span className="text-xs font-bold text-black/50 dark:text-white/50">Personale</span><select className={controlClass} value={bulkWorkerId} onChange={(event) => setBulkWorkerId(event.target.value)}><option value="all">Tutto lo staff</option>{activeWorkers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}</select></label>
+              <label className="block space-y-1.5"><span className="text-xs font-bold text-black/50 dark:text-white/50">Giorni</span><select className={controlClass} value={bulkDaysMode} onChange={(event) => setBulkDaysMode(event.target.value)}><option value="mon-sat">Da lunedì a sabato</option><option value="mon-fri">Da lunedì a venerdì</option><option value="all">Tutti i giorni</option></select></label>
+              <label className="block space-y-1.5"><span className="text-xs font-bold text-black/50 dark:text-white/50">Celle da modificare</span><select className={controlClass} value={bulkOverwriteMode} onChange={(event) => setBulkOverwriteMode(event.target.value)}><option value="empty">Solo quelle vuote</option><option value="overwrite">Tutte, sostituendo i turni</option></select></label>
+              <div className="grid grid-cols-2 gap-2"><Button onClick={applyBulkAssignment}><Sparkles className="size-4" />Applica</Button><Button variant="soft" onClick={clearBulkAssignment}>Svuota</Button></div>
+            </div>
+          </details>
+        ) : null}
+
+        <details className="group rounded-2xl border border-black/10 bg-white dark:border-white/10 dark:bg-neutral-900">
+          <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-3 font-bold marker:hidden">
+            <span className="grid size-10 place-items-center rounded-xl bg-[#f1ecff] text-[#7054a8]"><UserPlus className="size-5" /></span>
+            <span className="flex-1">Staff di altri saloni<span className="block text-xs font-normal text-black/45 dark:text-white/45">Aggiungi collaboratori esterni</span></span>
+            <ChevronDown className="size-4 transition group-open:rotate-180" />
+          </summary>
+          <div className="border-t border-black/5 p-4 dark:border-white/10">
+            {editingEnabled && availableExternalWorkers.length > 0 ? (
+              <select className={controlClass} value="" onChange={(event) => { if (event.target.value) void addExternalWorker(event.target.value); }}>
+                <option value="">Seleziona una persona…</option>
+                {availableExternalWorkers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}
+              </select>
+            ) : null}
+            <div className="mt-3 space-y-2">
+              {selectedExtraWorkerIds.map((workerId) => {
+                const worker = employees.find((item) => item.id === workerId);
+                if (!worker) return null;
+                const workerLocation = locations.find((location) => location.id === worker.locationId);
+                return <div key={workerId} className="flex items-center gap-2 rounded-xl bg-[#faf7f8] px-3 py-2 text-sm dark:bg-white/5"><span className="min-w-0 flex-1 truncate font-bold">{worker.name}<span className="ml-2 font-normal text-black/40 dark:text-white/40">{workerLocation?.name}</span></span>{editingEnabled ? <button type="button" onClick={() => removeExternalWorker(workerId)} className="grid size-8 place-items-center rounded-full bg-white text-black/45 shadow-sm dark:bg-neutral-800" aria-label={`Rimuovi ${worker.name}`}><X className="size-4" /></button> : null}</div>;
+              })}
+              {selectedExtraWorkerIds.length === 0 ? <p className="text-sm text-black/45 dark:text-white/45">Nessuna persona aggiunta da altri saloni.</p> : null}
+            </div>
+          </div>
+        </details>
+
+        <details className="group rounded-2xl border border-black/10 bg-white dark:border-white/10 dark:bg-neutral-900">
+          <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-3 font-bold marker:hidden">
+            <span className="grid size-10 place-items-center rounded-xl bg-[#eef7f3] text-emerald-700"><Printer className="size-5" /></span>
+            <span className="flex-1">Stampa due saloni<span className="block text-xs font-normal text-black/45 dark:text-white/45">Un unico PDF comparativo</span></span>
+            <ChevronDown className="size-4 transition group-open:rotate-180" />
+          </summary>
+          <div className="space-y-3 border-t border-black/5 p-4 dark:border-white/10">
+            <select className={controlClass} value={secondPrintLocationId} onChange={(event) => setSecondPrintLocationId(event.target.value)}>
+              <option value="">Seleziona il secondo salone</option>
+              {activeLocations.filter((location) => location.id !== selectedLocationId).map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
+            </select>
+            <Button className="w-full" onClick={downloadTwoSalonsPdf} disabled={exporting || !selectedLocationId || activeLocations.length < 2}><Download className="size-4" />{exporting ? "Creazione..." : "Scarica PDF doppio"}</Button>
+          </div>
+        </details>
       </div>
 
       {cellEditor ? (

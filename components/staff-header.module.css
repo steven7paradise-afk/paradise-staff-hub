@@ -1,8 +1,7 @@
 .bar {
   display:flex;
   align-items:center;
-  justify-content:space-between;
-  gap:20px;
+  justify-content:flex-end;
   min-width:0;
   padding-bottom:18px;
   border-bottom:1px solid rgb(128 110 120 / 20%);
@@ -10,22 +9,5 @@
   color:#29252a;
 }
 :global(.dark) .bar {color:#fcf9fb}
-.tabs {display:flex;gap:4px;overflow-x:auto;min-width:0;padding:4px}
-.tabs a {
-  display:flex;
-  align-items:center;
-  gap:8px;
-  min-height:42px;
-  padding:0 15px;
-  border-radius:24px;
-  color:inherit;
-  font-size:14px;
-  font-weight:600;
-  white-space:nowrap;
-  transition:background-color .16s ease;
-}
-.tabs a:hover {background:#edb3cd35}
-.tabs a[aria-current] {background:#f6bed9;color:#311725}
 .bar > div {flex-shrink:0}
 .bar > div > button {border-radius:50%}
-@media (max-width:1450px){.tabs a{font-size:13px;padding:0 10px}}
