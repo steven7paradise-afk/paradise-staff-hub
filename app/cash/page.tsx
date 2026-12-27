@@ -21,7 +21,7 @@ import {
   Store,
   UserRound,
 } from "lucide-react";
-import { AppShell } from "@/components/app-shell";
+import {Dashboard} from "@/components/finance/dashboard"
 import { CashSubmissions } from "@/components/cash-submissions";
 import { archivePrefix, isCashAdmin, readArchive, submission, type CashSubmission } from "@/lib/cash-archive";
 import { CashActions } from "@/components/cash-actions";
@@ -778,52 +778,12 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
   const monthlyClosingsHref = movementHref("closings");
   const discrepancyHref = movementHref("discrepancies");
 
-  return (
-    <AppShell
-      title="Cash Dashboard"
-      subtitle="Ingresso cash, chiusure cassa mensili, firme e controllo per sede."
-      role={role}
-      hideHeader
-    >
-      <div className="cash-page administrative-night-page space-y-4 tabular-nums selection:bg-[#f6d5df] selection:text-[#491c2b] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-2 [&_a:focus-visible]:outline-[#A74758]">
-        <div className="cash-masthead">
-          <CashArtwork />
-          <h1>Cassa e chiusure</h1>
-          <CashDaySelector selectedDay={selectedDayKey} today={todayKey} yesterday={yesterdayKey} filters={filters} />
-        </div>
-        <nav aria-label="Sezioni della cassa" className="cash-sections border-b border-black/10 dark:border-white/15">
-          <div className="grid grid-cols-3 items-center gap-x-1 sm:flex sm:flex-wrap sm:gap-x-6">
-            {([
-              ["Giornata", "#dettaglio-giorno", CalendarDays],
-              ["Timbrature", "#timbrature", Clock3],
-              ["Chiusure sedi", "#chiusure-sedi", Store],
-              ["Prelievi", "#prelievi-autorizzati", Vault],
-              ["Movimenti", "#movimenti-cassa", ArrowLeftRight],
-              ["Shopify", "#pagamenti-shopify", ShoppingBag],
-            ] as const).map(([label, href, Icon]) => (
-              <a key={href} href={href} className="inline-flex min-h-11 items-center justify-center border-b-2 border-transparent text-center text-xs font-semibold text-black/65 sm:text-sm hover:border-[#A74758] hover:text-[#91384D] dark:text-white/80">
-                <Icon className="size-4" aria-hidden />{label}
-              </a>
-            ))}
-          </div>
-        </nav>
-
-        <div className="cash-monthly grid gap-x-6 rounded-xl border border-black/10 bg-white px-4 dark:border-white/15 sm:grid-cols-3 sm:px-6">
-          {[
-            [availabilityHref, "Disponibilità saloni", formatMoney(netCash)],
-            [monthlyClosingsHref, "Prelevato · " + monthLabel, formatMoney(totalWithdrawn)],
-            [vaultOutHref, "Uscite · " + monthLabel, formatMoney(totalVaultOut)],
-          ].map(([href, label, value]) => (
-            <Link key={href} href={href} className="group flex flex-wrap items-center justify-between gap-1 border-b border-black/10 py-3 last:border-0 sm:block sm:border-0 sm:py-4">
-              <span className="flex items-center gap-2 text-sm opacity-80 group-hover:underline">{label}<ArrowRight className="size-3.5" /></span>
-              <strong className="text-lg tracking-tight sm:text-xl">{value}</strong>
-            </Link>
-          ))}
-        </div>
-
-        <section id="dettaglio-giorno" className="cash-daily scroll-mt-5 overflow-hidden rounded-2xl border border-black/10 bg-white dark:border-white/15">
-          <div className="grid lg:grid-cols-[1.15fr_1fr]">
-            <div key={selectedDayKey} className="cash-day-summary min-w-0 p-4 sm:p-7">
+  return <Dashboard key={cashQueryBase} day={selectedDayKey} month={selectedMonth} today={todayKey} yesterday={yesterdayKey}
+    previous={monthKey(prevMonth)} next={monthKey(nextMonth)} monthLabel={monthLabel} days={monthDays} filters={filters}
+    pending={pending.length} pendingHref={movementHref("pending")} available={netCash} income={totalWithdrawn} spent={totalVaultOut}
+    shopify={shopifyRevenue.available?shopifyCashExpected:null}
+    moves={monthlyMovements.map(m=>({id:m.id,date:dayKey(m.date),location:m.locationName,operator:m.operator,amount:m.amount,reason:m.vault?m.detail:""}))}
+    summary={<div key={selectedDayKey} className="cash-day-summary min-w-0">
               <h2 className="text-lg font-semibold first-letter:uppercase">{selectedDayLabel}</h2>
               <dl className="mt-4 text-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-black/10 pb-3 dark:border-white/15">
@@ -870,22 +830,8 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
               {selectedDayClosings.some(response => !locations.some(location => location.id === response.user_location_id)) && (
                 <a className="block py-2 text-sm underline" href="#timbrature">Il totale include anche chiusure di altre sedi. Vedi dettagli</a>
               )}
-            </div>
-            <div className="cash-calendar-panel min-w-0 border-t border-black/10 bg-[#FAF7F9] p-3 dark:border-white/15 sm:p-6 lg:border-l lg:border-t-0">
-              <div className="flex items-center justify-between gap-2">
-                <Link href={`/cash?month=${monthKey(prevMonth)}${filters}#dettaglio-giorno`} aria-label="Mese precedente" className="grid size-11 place-items-center rounded-lg hover:bg-black/5">
-                  <ChevronLeft className="size-5" />
-                </Link>
-                <h3 className="text-base font-bold first-letter:uppercase">{monthLabel}</h3>
-                <Link href={`/cash?month=${monthKey(nextMonth)}${filters}#dettaglio-giorno`} aria-label="Mese successivo" className="grid size-11 place-items-center rounded-lg hover:bg-black/5">
-                  <ChevronRight className="size-5" />
-                </Link>
-              </div>
-              <CashCalendar days={monthDays} monthLabel={monthLabel} selectedDay={selectedDayKey} filters={filters} />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-black/10 px-4 py-3 dark:border-white/15 sm:px-6">
-            <CashActions
+            </div>}
+    actions={<CashActions
               selectedDay={selectedDayKey}
               gaps={gaps}
               today={todayKey}
@@ -900,16 +846,22 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
               monthWeekCloses={monthWeekCloses.map((setting) => ({ key: setting.key, value: setting.value }))}
               isResponsible={isResponsible}
               userSedeId={session.user.sedeId ?? null}
-            />
-            <Link href={movementHref("pending")} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#91384D] hover:underline dark:text-[#f3b2c4]">
-              <ShieldCheck className="size-4" />
-              {pending.length ? `${pending.length} da controllare a ${start.toLocaleDateString("it-IT", { month: "long" })}` : "Nessun controllo in sospeso"}
-              <ArrowRight className="size-4" />
+            />}
+    trend={<section className="cash-report">
+          <div className="cash-heading"><h2><TrendingUp />Netto mensile</h2><span>Ultimi sei mesi fino a {monthLabel}</span></div>
+          {trendMonths.map(month => (
+            <Link key={month.key} href={`/cash?month=${month.key}`} prefetch={false} className="cash-trend">
+              <strong className="capitalize">{month.label} {month.key.slice(0,4)}</strong>
+              <span className="cash-track" aria-hidden><span style={{ width: `${100 * Math.abs(month.net) / maxTrend}%` }} className={month.net < 0 ? "bg-amber-700" : "bg-[#91384D]"} /></span>
+              <strong>{formatMoney(month.net)}</strong>
+              <span>Prelevato {formatMoney(month.closeTotal)} · Uscite {formatMoney(month.vaultTotal)}</span>
             </Link>
-          </div>
+          ))}
         </section>
 
-        <section id="timbrature" className="cash-report scroll-mt-6">
+        }
+    reports={{
+"timbrature":<section id="timbrature" className="cash-report scroll-mt-6">
           <div className="cash-heading">
             <h2><Clock3 />Chiusure e timbrature</h2>
             <span className="first-letter:uppercase">{selectedDayLabel}</span>
@@ -977,9 +929,8 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
             })}
           </div>
           {!selectedDayClosings.length && <p className="px-5 pb-5 text-sm">Nessuna chiusura registrata per il {shortDay}.</p>}
-        </section>
-
-        <section id="chiusure-sedi" className="cash-report scroll-mt-6">
+        </section>,
+"chiusure-sedi":<section id="chiusure-sedi" className="cash-report scroll-mt-6">
           <div className="cash-heading">
             <h2><Store />Disponibilità per sede</h2>
             <span className="first-letter:uppercase">{monthLabel} · {locations.length} sedi</span>
@@ -1036,9 +987,8 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
             </details>
           ))}
           {orphanResponses.length > 0 && <p className="p-5 text-sm">I totali includono {orphanResponses.length} chiusure senza sede assegnata.</p>}
-        </section>
-
-        <section id="prelievi-autorizzati" className="cash-report scroll-mt-6">
+        </section>,
+"prelievi-autorizzati":<section id="prelievi-autorizzati" className="cash-report scroll-mt-6">
           <div className="cash-heading">
             <h2><Vault />Prelievi autorizzati</h2>
             <span>{monthLabel} · <strong>{formatMoney(totalVaultOut)}</strong></span>
@@ -1062,9 +1012,8 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
             );
           })}
           {!vaultWithdrawals.length && <p className="px-5 pb-5 text-sm">Nessun prelievo registrato nel mese.</p>}
-        </section>
-
-        <section id="movimenti-cassa" className="cash-report scroll-mt-6">
+        </section>,
+"movimenti-cassa":<section id="movimenti-cassa" className="cash-report scroll-mt-6">
           <div className="cash-heading">
             <h2><ArrowLeftRight />Movimenti di {monthLabel}</h2>
           </div>
@@ -1144,8 +1093,8 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
           {!visibleMonthlyMovements.length && <p className="p-5 text-sm">{movementFilter === "discrepancies" && !shopifyRevenue.available
             ? "Dati Shopify non disponibili. Riprova più tardi per verificare gli scostamenti."
             : `Nessun risultato per il filtro «${movementViews[movementFilter].label}» in ${monthLabel}.`}</p>}
-        </section>
-        <section id="pagamenti-shopify" className="cash-report scroll-mt-6">
+        </section>,
+"pagamenti-shopify":<section id="pagamenti-shopify" className="cash-report scroll-mt-6">
           <div className="cash-heading">
             <h2><ShoppingBag />Pagamenti Shopify</h2>
             <Link href={`/cash/shopify-payments?month=${selectedMonth}`} className="inline-flex min-h-11 items-center gap-2 font-semibold hover:underline">
@@ -1202,22 +1151,6 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
             </div>
           </details>
           )}
-        </section>
-
-        <section className="cash-report">
-          <div className="cash-heading"><h2><TrendingUp />Netto mensile</h2><span>Ultimi sei mesi fino a {monthLabel}</span></div>
-          {trendMonths.map(month => (
-            <Link key={month.key} href={`/cash?month=${month.key}`} prefetch={false} className="cash-trend">
-              <strong className="capitalize">{month.label} {month.key.slice(0,4)}</strong>
-              <span className="cash-track" aria-hidden><span style={{ width: `${100 * Math.abs(month.net) / maxTrend}%` }} className={month.net < 0 ? "bg-amber-700" : "bg-[#91384D]"} /></span>
-              <strong>{formatMoney(month.net)}</strong>
-              <span>Prelevato {formatMoney(month.closeTotal)} · Uscite {formatMoney(month.vaultTotal)}</span>
-            </Link>
-          ))}
-        </section>
-
-        <Link className="cashArchiveLink" href={`/cash?weekly=1&${cashQueryBase}`}>Archivio chiusure settimanali <ArrowRight size={18}/></Link>
-      </div>
-    </AppShell>
-  );
+        </section>,
+    }}/>
 }
