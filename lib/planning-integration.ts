@@ -27,8 +27,9 @@ export function deliverPlanningAfterResponse() {
   });
 }
 
-export async function planningMutation<T>(write: (tx: Prisma.TransactionClient) => Promise<T>) {
+export async function planningMutation<T>(actorId: string, write: (tx: Prisma.TransactionClient) => Promise<T>) {
   const result = await prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT set_config('planning.actor', ${actorId}, true)`;
     await queuePlanningUpdate(tx);
     return write(tx);
   }, { timeout: 30000 });

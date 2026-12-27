@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Lavoratore o salone non valido." }, { status: 400 });
   }
 
-  const override = await planningMutation(tx => tx.scheduleWorkerOverride.upsert({
+  const override = await planningMutation(permission.session.user.id, tx => tx.scheduleWorkerOverride.upsert({
     where: { location_id_user_id: { location_id: locationId, user_id: userId } },
     update: {},
     create: { location_id: locationId, user_id: userId },
@@ -73,6 +73,6 @@ export async function DELETE(request: NextRequest) {
   const permission = await guard(locationId);
   if ("error" in permission) return NextResponse.json({ error: permission.error }, { status: permission.status });
 
-  await planningMutation(tx => tx.scheduleWorkerOverride.deleteMany({ where: { location_id: locationId, user_id: userId } }));
+  await planningMutation(permission.session.user.id, tx => tx.scheduleWorkerOverride.deleteMany({ where: { location_id: locationId, user_id: userId } }));
   return NextResponse.json({ removed: true });
 }

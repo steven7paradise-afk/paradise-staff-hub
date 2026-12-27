@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
       location_id: locationId,
   };
 
-  const category = await planningMutation(tx => existing
+  const category = await planningMutation(session.user.id, tx => existing
     ? tx.scheduleCategory.update({ where: { id: existing.id }, data: payload })
     : tx.scheduleCategory.create({ data: { ...payload, code } }));
 
@@ -107,7 +107,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: "Esiste gia una categoria con questo codice nel salone." }, { status: 400 });
   }
 
-  const updated = await planningMutation(tx => tx.scheduleCategory.update({
+  const updated = await planningMutation(session.user.id, tx => tx.scheduleCategory.update({
     where: { id },
     data: {
       name,

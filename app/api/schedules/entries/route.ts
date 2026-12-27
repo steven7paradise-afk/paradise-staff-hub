@@ -168,7 +168,7 @@ export async function PUT(request: NextRequest) {
           })
         : [];
 
-      const results = await planningMutation(async tx => {
+      const results = await planningMutation(session.user.id, async tx => {
         const operations = data.map((item) => {
           const userId = String(item.userId ?? "");
           const categoryId = item.categoryId ? String(item.categoryId) : null;
@@ -251,7 +251,7 @@ export async function PUT(request: NextRequest) {
     if (existing?.user?.google_calendar_id && existing.user.google_calendar_sync) {
       targetCalendarId = existing.user.google_calendar_id;
     }
-    await planningMutation(tx => tx.scheduleEntry.deleteMany({ where: { user_id: userId, date: utcDate, location_id: locationId } }));
+    await planningMutation(session.user.id, tx => tx.scheduleEntry.deleteMany({ where: { user_id: userId, date: utcDate, location_id: locationId } }));
     
     await syncUserSickness(userId, session.user.id);
 
@@ -267,7 +267,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: "Questa categoria appartiene a un altro salone." }, { status: 400 });
   }
 
-  const entry = await planningMutation(tx => tx.scheduleEntry.upsert({
+  const entry = await planningMutation(session.user.id, tx => tx.scheduleEntry.upsert({
     where: { user_id_date: { user_id: userId, date: utcDate } },
     update: { category_id: categoryId, location_id: locationId, start_time: startTime, end_time: endTime },
     create: { user_id: userId, category_id: categoryId, location_id: locationId, date: utcDate, start_time: startTime, end_time: endTime },

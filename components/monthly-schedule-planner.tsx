@@ -15,6 +15,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  RefreshCw,
   Share2,
   Sparkles,
   Trash2,
@@ -253,6 +254,19 @@ export function MonthlySchedulePlanner({
   const [secondPrintLocationId, setSecondPrintLocationId] = useState("");
   const tableRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  async function requestSync() {
+    setSyncing(true);
+    try {
+      const response = await fetch("/api/schedules/sync", { method: "POST", headers: { "X-Planning-Sync": "1" } });
+      if (response.status !== 202) throw new Error();
+      setPlannerMessage("Sincronizzazione richiesta per le sedi attive. Ricarica il planning tra un minuto per vedere gli aggiornamenti.");
+    } catch {
+      setPlannerMessage("Richiesta di sincronizzazione non riuscita. Riprova.");
+    } finally {
+      setSyncing(false);
+    }
+  }
   const [plannerMessage, setPlannerMessage] = useState("");
   const [extraWorkerIdsByLocation, setExtraWorkerIdsByLocation] = useState<Record<string, string[]>>(() =>
     savedExtraWorkers.reduce<Record<string, string[]>>((accumulator, item) => {
@@ -1435,6 +1449,10 @@ export function MonthlySchedulePlanner({
               <span className="mt-0.5 block text-xs opacity-65">{editMode ? "Puoi assegnare, cambiare ed eliminare i turni." : "Il planning è protetto da modifiche accidentali."}</span>
             </span>
           </div>
+          <Button variant="soft" className="shrink-0 sm:ml-auto" onClick={requestSync} disabled={busy || syncing}>
+            <RefreshCw aria-hidden className={syncing ? "size-4 motion-safe:animate-spin" : "size-4"} />
+            {syncing ? "Invio…" : "Sincronizza My Paradise"}
+          </Button>
           <button
             type="button"
             role="switch"
