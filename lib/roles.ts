@@ -23,7 +23,6 @@ export const routePermissions: Record<string, Role[]> = {
   "/my-shifts": ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "DIPENDENTE"],
   "/tasks": ["ZERO", "SUPER_ADMIN", "ADMIN", "RESPONSABILE", "MAGAZZINO", "DIPENDENTE"],
   "/premio-risultato": ["ZERO", "SUPER_ADMIN", "ADMIN"],
-  "/employees": ["ZERO", "SUPER_ADMIN", "ADMIN"],
   "/attendance": ["ZERO", "SUPER_ADMIN", "ADMIN"],
   "/registro-giornaliero": ["SUPER_ADMIN"],
   "/work-hours": ["ZERO", "SUPER_ADMIN", "ADMIN"],
@@ -129,6 +128,9 @@ const legacyAccessRouteMap: Record<string, string> = {
   "moduli operativi": "/service-forms",
   "staff paradise": "/staff",
   staff: "/staff",
+  employees: "/staff",
+  "/employees": "/staff",
+  dipendenti: "/staff",
   timbrature: "/attendance",
   presenze: "/attendance",
   "ore staff": "/work-hours",
@@ -174,15 +176,21 @@ function withOrderConversionPermissions(permissions: PermissionSet): PermissionS
   return { view, edit };
 }
 
-export function normalizePermissionSet(value: unknown): PermissionSet {
+export function normalizePermissionSet(value: unknown, migrateEmployees = true): PermissionSet {
+  // The retired directory enforced an admin check even for explicit grants.
+  const routes = (items: unknown) => normalizeAccessRoutes(
+    !migrateEmployees && Array.isArray(items)
+      ? items.filter(item => typeof item !== "string" || !["/employees", "employees", "dipendenti"].includes(item.trim().toLowerCase()))
+      : items
+  );
   if (Array.isArray(value)) {
-    return withOrderConversionPermissions({ view: normalizeAccessRoutes(value), edit: [] });
+    return withOrderConversionPermissions({ view: routes(value), edit: [] });
   }
 
   if (value && typeof value === "object") {
     const raw = value as { view?: unknown; edit?: unknown };
-    const view = normalizeAccessRoutes(raw.view);
-    const edit = normalizeAccessRoutes(raw.edit).filter((route) => view.includes(route));
+    const view = routes(raw.view);
+    const edit = routes(raw.edit).filter((route) => view.includes(route));
     return withOrderConversionPermissions({ view, edit });
   }
 
@@ -225,7 +233,7 @@ export function normalizeRolePermissions(value: unknown): RolePermissionMap {
   const next = { ...defaults };
   (Object.keys(defaults) as Role[]).forEach((role) => {
     if (role === "ZERO") return;
-    if (rawMap[role] !== undefined) next[role] = normalizePermissionSet(rawMap[role]);
+    if (rawMap[role] !== undefined) next[role] = normalizePermissionSet(rawMap[role], routePermissions["/staff"].includes(role));
   });
   (["SUPER_ADMIN", "ADMIN"] as Role[]).forEach((role) => {
     next[role] = {
@@ -261,7 +269,7 @@ export function normalizeMansionePermissions(value: unknown): MansionePermission
 
   return Object.fromEntries(
     Object.entries(rawMap)
-      .map(([name, permissions]) => [name.trim().toLowerCase(), normalizePermissionSet(permissions)] as const)
+      .map(([name, permissions]) => [name.trim().toLowerCase(), normalizePermissionSet(permissions, false)] as const)
       .filter(([name]) => Boolean(name))
   );
 }
@@ -275,6 +283,7 @@ export function mergePermissionSets(base: PermissionSet, extension?: PermissionS
 }
 
 function matchRoute(pathname: string) {
+  if (pathname === "/employees") return "/staff";
   return Object.keys(routePermissions)
     .sort((a, b) => b.length - a.length)
     .find((route) => pathname === route || pathname.startsWith(`${route}/`));
@@ -299,7 +308,7 @@ export function canAccess(pathname: string, role?: Role, mansione?: string, acce
   if (role === "ZERO") return Boolean(matchRoute(pathname));
 
   const matchedRoute = matchRoute(pathname);
-  const permissions = normalizePermissionSet(accessList);
+  const permissions = normalizePermissionSet(accessList, routePermissions["/staff"].includes(role));
   if (matchedRoute && hasExplicitPermissionSet(accessList)) {
     return permissions.view.includes(matchedRoute);
   }
@@ -327,7 +336,7 @@ export function canEdit(pathname: string, role?: Role, mansione?: string, access
 
   if (role === "ZERO") return true;
   const matchedRoute = matchRoute(pathname);
-  const permissions = normalizePermissionSet(accessList);
+  const permissions = normalizePermissionSet(accessList, routePermissions["/staff"].includes(role));
   if (matchedRoute && hasExplicitPermissionSet(accessList)) {
     return permissions.edit.includes(matchedRoute);
   }

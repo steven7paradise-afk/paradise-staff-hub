@@ -135,7 +135,7 @@ export function LocationManager({ initialLocations, canManage }: { initialLocati
               <Action href="/schedules" icon={CalendarDays} label="Modifica planning" detail="Turni, ferie, permessi" />
               <Action href="/notifications" icon={AlertCircle} label="Invia avviso" detail="Comunicazione al team" />
               <Action href="/documents" icon={Upload} label="Carica documenti" detail="Buste paga e contratti" />
-              <Action href="/employees" icon={FileText} label="Contratti personale" detail="Scadenze e dati lavoratore" />
+              <Action href="/staff" icon={FileText} label="Contratti personale" detail="Scadenze e dati lavoratore" />
             </div>
           </Card>
         ))}

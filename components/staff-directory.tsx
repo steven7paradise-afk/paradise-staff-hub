@@ -1,4 +1,6 @@
 "use client";
+import { WorkforceFields, exportWorkforceExcel, type WorkforceData } from "./staff-workforce";
+import { ResetPasswordEmail } from "./reset-password-email";
 import { EmployeeInvite } from "./employee-invite";
 import { departments } from "@/lib/mcp/schemas";
 import "./contract-history.css";
@@ -21,6 +23,7 @@ import { EmployeeContractDocuments, type EmployeeContractDocument } from "@/comp
 import { calendarDaysBetween, shouldShowContractRenewalPopup } from "@/lib/contract-renewal-reminders";
 
 type Employee = {
+  workforceData?: WorkforceData;
   id: string;
   name: string;
   email: string;
@@ -798,6 +801,10 @@ export function StaffDirectory({
     }
 
     try {
+      const savedWorkforce = staff.find(person => person.id === editForm.id)?.workforceData;
+      const changes = Object.entries(editForm.workforceData ?? {}).filter(
+        ([key, value]) => savedWorkforce?.[key as keyof WorkforceData] !== value
+      );
       const response = await fetch(`/api/employees/${editForm.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -815,6 +822,7 @@ export function StaffDirectory({
           mansione: editForm.mansione || undefined,
           department_key: editForm.department_key,
           mcp_excluded: editForm.mcp_excluded,
+          workforceData: changes.length ? Object.fromEntries(changes) : undefined,
           professionalLevel: editForm.professionalLevel || "",
           active: editForm.active,
           employeeStatus: editForm.employeeStatus,
@@ -952,6 +960,7 @@ export function StaffDirectory({
           mansione: newEmployeeForm.mansione || undefined,
           department_key: newEmployeeForm.department_key,
           mcp_excluded: newEmployeeForm.mcp_excluded,
+          workforceData: newEmployeeForm.workforceData,
           professionalLevel: newEmployeeForm.professionalLevel || "",
           active: newEmployeeForm.active !== false,
           employeeStatus: newEmployeeForm.employeeStatus || "Attivo",
@@ -972,6 +981,7 @@ export function StaffDirectory({
       const mgrName = managers.find((m) => m.id === data.manager_id)?.name ?? "";
 
       const created: Employee = {
+        workforceData: newEmployeeForm.workforceData,
         id: data.id,
         name: data.name,
         email: data.email,
@@ -1843,12 +1853,20 @@ export function StaffDirectory({
                         />
                       </label>
 
+                      {isAuthorizedToEdit && editForm.role !== "ZERO" && (
+                        <ResetPasswordEmail key={editForm.id + editForm.email} id={editForm.id}
+                          email={editForm.email} enabled={editForm.active && staff.some(person =>
+                            person.id === editForm.id && person.active && person.email === editForm.email)} />
+                      )}
                       <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
                         Il PIN viene aggiornato quando premi Salva modifiche.
                       </div>
                     </div>
                   </div>
                 </div>
+
+                <WorkforceFields value={editForm.workforceData}
+                  onChange={workforceData => setEditForm(prev => prev ? { ...prev, workforceData } : prev)} />
 
                 <div className="bg-white rounded-[28px] border border-[#F4E3EA] p-6 shadow-sm flex flex-col">
                   <div className="flex items-center gap-3 border-b border-black/5 pb-4">
@@ -2382,6 +2400,12 @@ export function StaffDirectory({
             >
               <Printer className="size-4" /> Stampa
             </Button>
+            {isAuthorizedToEdit && (
+              <Button type="button" variant="soft" className="min-h-11 rounded-2xl px-4 text-xs"
+                onClick={() => exportWorkforceExcel(staff)} title="Scarica i dati di tutto il personale attivo">
+                Excel forza lavoro
+              </Button>
+            )}
           </div>
         </div>
 
@@ -2856,6 +2880,9 @@ export function StaffDirectory({
                     </div>
                   </section>
                 </div>
+
+                <WorkforceFields value={newEmployeeForm.workforceData}
+                  onChange={workforceData => setNewEmployeeForm(prev => prev ? { ...prev, workforceData } : prev)} />
 
                 <section className="rounded-[22px] border border-[#efc5d9] bg-gradient-to-br from-[#fff7fa] to-[#fff] p-4 shadow-sm dark:border-[#6c3152] dark:from-[#25151f] dark:to-neutral-900 sm:p-5">
                   <div className="mb-4 flex items-center justify-between gap-3">

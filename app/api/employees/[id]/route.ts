@@ -95,7 +95,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const becomingFormerEmployee = requestedEmployeeStatus === FORMER_EMPLOYEE_STATUS && current.employee_status !== FORMER_EMPLOYEE_STATUS;
     const leavingFormerEmployee = requestedEmployeeStatus !== FORMER_EMPLOYEE_STATUS && current.employee_status === FORMER_EMPLOYEE_STATUS;
     let nextWorkforceData = data.workforceData !== undefined
-      ? asRecord(data.workforceData)
+      ? { ...currentWorkforceData, ...asRecord(data.workforceData) }
       : { ...currentWorkforceData };
     try {
       nextWorkforceData = withProfessionalLevel(nextWorkforceData, data.professionalLevel);

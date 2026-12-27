@@ -27,7 +27,7 @@ import { Card } from "@/components/ui";
 import { DynamicIcon } from "@/components/dynamic-icon";
 import { routePermissions } from "@/lib/roles";
 import { SIDEBAR_ICON_OPTIONS } from "@/lib/sidebar-icons";
-import { includeOrderConversionsInSidebar, isActiveStaffPage } from "@/lib/sidebar-layout";
+import { normalizeSidebarFolders, isActiveStaffPage } from "@/lib/sidebar-layout";
 
 type SidebarFolder = {
   id: string;
@@ -68,7 +68,6 @@ const PAGE_ICONS: Record<string, string> = {
   "/tables": "Table2",
   "/tablet-clock": "Smartphone",
   "/staff": "Users",
-  "/employees": "Users",
   "/attendance": "CalendarCheck",
   "/work-hours": "Calculator",
   "/requests": "ShieldCheck",
@@ -83,7 +82,6 @@ const PAGE_LABELS: Record<string, string> = {
   "/dashboard": "Dashboard",
   "/my-shifts": "I miei turni",
   "/tasks": "Task",
-  "/employees": "Dipendenti",
   "/attendance": "Timbrature",
   "/work-hours": "Ore staff",
   "/schedules": "Planning",
@@ -166,31 +164,7 @@ function normalizeMansioneKey(value: string) {
   return value.trim().toLowerCase();
 }
 
-function inferArea(folder: Pick<SidebarFolder, "title" | "area">) {
-  if (folder.area) return folder.area;
-  const title = folder.title.toLowerCase();
-  return title.includes("il mio lavoro") || title.includes("personale") || title.includes("profilo")
-    ? "PERSONALE" as const
-    : "LAVORO" as const;
-}
-
-function normalizeFolders(value: unknown): SidebarFolder[] {
-  if (!Array.isArray(value)) return [];
-  const folders = value
-    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
-    .map((item, index) => {
-      const folder: SidebarFolder = {
-        id: typeof item.id === "string" ? item.id : `folder-${index}`,
-        title: typeof item.title === "string" ? item.title : "Sezione",
-        routes: Array.isArray(item.routes) ? item.routes.filter((route): route is string => typeof route === "string" && isActiveStaffPage(route)) : [],
-        labels: item.labels && typeof item.labels === "object" && !Array.isArray(item.labels) ? item.labels as Record<string, string> : {},
-        icons: item.icons && typeof item.icons === "object" && !Array.isArray(item.icons) ? item.icons as Record<string, string> : {},
-        area: item.area === "PERSONALE" || item.area === "LAVORO" ? item.area : undefined,
-      };
-      return { ...folder, area: inferArea(folder) };
-    });
-  return includeOrderConversionsInSidebar(folders);
-}
+const normalizeFolders = normalizeSidebarFolders;
 
 function cloneFolders(folders: SidebarFolder[]) {
   return folders.map((folder) => ({

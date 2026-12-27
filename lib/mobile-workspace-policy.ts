@@ -4,7 +4,7 @@ import { appointmentSalonSlugFromName } from "./appointment-salon-url";
 export const nativeModules = [
   { id: "attendance", title: "Presenze", subtitle: "Registro delle timbrature", symbol: "clock.badge.checkmark", path: "/attendance" },
   { id: "appointments", title: "Appuntamenti", subtitle: "Agenda e note ufficio", symbol: "calendar", path: "/appointments" },
-  { id: "employees", title: "Staff", subtitle: "Persone e sedi", symbol: "person.2", path: "/employees" },
+  { id: "employees", title: "Staff", subtitle: "Persone e sedi", symbol: "person.2", path: "/staff" },
   { id: "locations", title: "Sedi", subtitle: "Contatti dei saloni", symbol: "building.2", path: "/locations" },
 ] as const;
 

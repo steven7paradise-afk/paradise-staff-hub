@@ -55,7 +55,6 @@ const ROUTE_META: Record<string, RouteMeta> = {
   "/service-forms": { name: "Moduli operativi", description: "Moduli tecnici, chiusura cassa e risposte operative.", group: "Planning & Saloni" },
   "/tables": { name: "Tabelle", description: "Listini e tabelle operative.", group: "Planning & Saloni" },
   "/staff": { name: "Staff Paradise", description: "Schede dipendenti e dati HR.", group: "Gestione Staff" },
-  "/employees": { name: "Dipendenti", description: "Archivio dipendenti e gestione anagrafica.", group: "Gestione Staff" },
   "/attendance": { name: "Timbrature", description: "Registro entrate, pause e uscite.", group: "Gestione Staff" },
   "/work-hours": { name: "Ore staff", description: "Ore lavorate e riepiloghi mensili.", group: "Gestione Staff" },
   "/requests": { name: "Ferie e permessi", description: "Richieste, approvazioni e motivazioni.", group: "Gestione Staff" },

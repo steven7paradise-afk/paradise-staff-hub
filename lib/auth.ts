@@ -20,7 +20,7 @@ function isPublicOperationalRequest(pathname: string, method: string) {
   if (pathname === "/api/appointments/events" && method === "GET") return true;
   if (pathname === "/my-staff/link") return true;
   if (pathname === "/my-staff" || pathname === "/my-staff/") return true;
-  if (pathname === "/primo-accesso") return true;
+  if (pathname === "/primo-accesso" || pathname === "/reimposta-password" || pathname === "/.well-known/apple-app-site-association") return true;
   if (pathname === "/login" || pathname === "/login/") return true;
   if (pathname.startsWith("/api/auth/")) return true;
   if (pathname.startsWith("/api/mobile/")) return true;

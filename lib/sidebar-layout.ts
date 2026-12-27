@@ -54,6 +54,16 @@ export function normalizeSidebarFolders(value: unknown): SidebarFolder[] {
         : {},
       area: inferSidebarArea(folder),
     }));
+  // Keep the existing Staff position when a saved layout lists both pages.
+  let hasStaff = folders.some(folder => folder.routes.includes("/staff"));
+  for (const folder of folders) {
+    folder.routes = folder.routes.flatMap(route => {
+      if (route !== "/employees") return [route];
+      if (hasStaff) return [];
+      hasStaff = true;
+      return ["/staff"];
+    });
+  }
   return includeOrderConversionsInSidebar(folders);
 }
 

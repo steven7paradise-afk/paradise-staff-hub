@@ -365,6 +365,7 @@ export default async function StaffPage({
             mansione: user.mansione ?? "",
             department_key: user.department_key,
             mcp_excluded: user.mcp_excluded,
+            workforceData: ["ZERO", "SUPER_ADMIN", "ADMIN"].includes(session?.user?.role ?? "") ? workforceData : undefined,
             professionalLevel: readProfessionalLevel(user.workforce_data),
             employeeStatus: user.employee_status,
             managerId: user.manager_id,
