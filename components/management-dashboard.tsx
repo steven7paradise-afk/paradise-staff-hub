@@ -3,14 +3,16 @@
 import Link from "next/link";
 import styles from "./management-dashboard.module.css";
 import { DashboardCommunicationBanner } from "./dashboard-communication-banner";
-import { useEffect, useMemo, useState } from "react";
+import { DashboardHourly } from "./dashboard-hourly";
+import { DashboardSilk } from "./dashboard-silk";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  Banknote,
   CalendarDays,
-  CheckCircle2,
   ChevronRight,
+  MapPin,
+  CheckCircle2,
   Clock3,
   FileWarning,
   HeartPulse,
@@ -20,7 +22,6 @@ import {
   RefreshCw,
   Umbrella,
   Users,
-  WalletCards,
   X,
 } from "lucide-react";
 import { resolveDrivePhotoUrl } from "@/lib/photo-url";
@@ -50,8 +51,6 @@ type AnalyticsDay = {
   day: number;
   valid: boolean;
   controls: number;
-  revenue: number;
-  declaredRevenue: number;
   services: Array<{ name: string; count: number }>;
 };
 
@@ -60,8 +59,6 @@ type AnalyticsMonth = {
   label: string;
   daysInMonth: number;
   controls: number;
-  revenue: number;
-  declaredRevenue: number;
   days: AnalyticsDay[];
 };
 
@@ -70,8 +67,6 @@ type AnalyticsWorker = {
   name: string;
   photoUrl: string | null;
   controls: number;
-  revenue: number;
-  averageRevenue: number;
   months: AnalyticsMonth[];
 };
 
@@ -80,13 +75,14 @@ type DashboardAnalytics = {
   salon: AnalyticsMonth[];
   workers: AnalyticsWorker[];
   ranking: Array<Omit<AnalyticsWorker, "months">>;
-  totals: { controls: number; revenue: number };
+  totals: { controls: number };
 };
 
 export type ManagementDashboardData = {
   viewerName: string;
   scopeLabel: string;
   updatedAt: string;
+  dateLabel: string;
   presentNow: number;
   clockedToday: StaffRow[];
   absentToday: StaffRow[];
@@ -94,18 +90,10 @@ export type ManagementDashboardData = {
   leaves: LeaveRow[];
   clientsToday: number;
   hourlyClients: Array<{ hour: string; count: number; locations: Array<{ name: string; count: number }> }>;
-  yesterdayCashClosings: number;
-  availableCash: number;
-  monthDeposits: number;
-  monthWithdrawals: number;
-  monthExpenses: number;
-  monthRevenue: number;
-  financialPeriodLabel: string;
   missingPayslips: Array<{ id: string; name: string; photoUrl: string | null; location: string }>;
   payrollMonthLabel: string;
 };
 
-const money = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
 
 function Avatar({ name, photoUrl, size = 44 }: { name: string; photoUrl: string | null; size?: number }) {
   const src = resolveDrivePhotoUrl(photoUrl);
@@ -126,7 +114,7 @@ function Avatar({ name, photoUrl, size = 44 }: { name: string; photoUrl: string 
   );
 }
 
-const revenueLineColors = ["#B62F69", "#E36C9F", "#F3A0C8"];
+const controlsLineColors = ["#B62F69", "#E36C9F", "#F3A0C8"];
 
 function ThreeMonthControlsChart({ months, selectedDay, onSelectDay, subjectLabel }: {
   months: AnalyticsMonth[];
@@ -152,14 +140,14 @@ function ThreeMonthControlsChart({ months, selectedDay, onSelectDay, subjectLabe
     <div className="rounded-[24px] border border-white/10 bg-white/[0.045] p-4 sm:p-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div><div className="flex items-center gap-2"><TrendingUp className="size-5 text-[#f080b7]" /><h3 className="font-black">Schede giornaliere · 3 mesi</h3></div><p className="mt-1 text-xs text-white/50">{subjectLabel} · Totale schede completate nei singoli giorni</p></div>
-        <div className="flex flex-wrap gap-3">{months.map((month, index) => <span key={month.key} className="inline-flex items-center gap-2 text-[10px] font-black uppercase text-white/70"><span className="size-2.5 rounded-full" style={{ backgroundColor: revenueLineColors[index] }} />{month.label}</span>)}</div>
+        <div className="flex flex-wrap gap-3">{months.map((month, index) => <span key={month.key} className="inline-flex items-center gap-2 text-[10px] font-black uppercase text-white/70"><span className="size-2.5 rounded-full" style={{ backgroundColor: controlsLineColors[index] }} />{month.label}</span>)}</div>
       </div>
       <div className="mt-4 overflow-x-auto pb-2">
         <div className="relative min-w-[1120px]" style={{ aspectRatio: `${width}/${height}` }}>
           <svg viewBox={`0 0 ${width} ${height}`} className="absolute inset-0 h-full w-full" role="img" aria-label={`Grafico delle schede giornaliere negli ultimi tre mesi per ${subjectLabel}`}>
             {ticks.map((tick) => <g key={tick}><line x1={plot.left} x2={width - plot.right} y1={y(tick)} y2={y(tick)} stroke="rgba(255,255,255,0.10)" /><text x={plot.left - 12} y={y(tick) + 4} textAnchor="end" fill="rgba(255,255,255,0.55)" fontSize="11">{tick}</text></g>)}
             {selectedDay ? <rect x={x(selectedDay) - 16} y={plot.top} width="32" height={plotHeight} rx="12" fill="rgba(255,255,255,0.06)" /> : null}
-            {months.map((month, index) => <g key={month.key}><path d={line(month)} fill="none" stroke={revenueLineColors[index]} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /><path d={`${line(month)} L${x(month.daysInMonth)},${plot.top + plotHeight} L${x(1)},${plot.top + plotHeight} Z`} fill={revenueLineColors[index]} opacity="0.055" />{month.days.filter((day) => day.valid && (day.controls > 0 || day.day === selectedDay)).map((day) => <g key={day.day}><circle cx={x(day.day)} cy={y(day.controls)} r={day.day === selectedDay ? 6 : 3.5} fill={revenueLineColors[index]} stroke={day.day === selectedDay ? "white" : "none"} strokeWidth="2" />{day.controls > 0 ? <text x={x(day.day)} y={Math.max(plot.top + 10, y(day.controls) - 9)} textAnchor="middle" fill="white" fontSize="10" fontWeight="800">{day.controls}</text> : null}</g>)}</g>)}
+            {months.map((month, index) => <g key={month.key}><path d={line(month)} fill="none" stroke={controlsLineColors[index]} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /><path d={`${line(month)} L${x(month.daysInMonth)},${plot.top + plotHeight} L${x(1)},${plot.top + plotHeight} Z`} fill={controlsLineColors[index]} opacity="0.055" />{month.days.filter((day) => day.valid && (day.controls > 0 || day.day === selectedDay)).map((day) => <g key={day.day}><circle cx={x(day.day)} cy={y(day.controls)} r={day.day === selectedDay ? 6 : 3.5} fill={controlsLineColors[index]} stroke={day.day === selectedDay ? "white" : "none"} strokeWidth="2" />{day.controls > 0 ? <text x={x(day.day)} y={Math.max(plot.top + 10, y(day.controls) - 9)} textAnchor="middle" fill="white" fontSize="10" fontWeight="800">{day.controls}</text> : null}</g>)}</g>)}
             {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => <text key={day} x={x(day)} y={height - 18} textAnchor="middle" fill={selectedDay === day ? "white" : "rgba(255,255,255,0.48)"} fontSize="10" fontWeight={selectedDay === day ? "800" : "500"}>{day}</text>)}
           </svg>
           <div className="absolute" style={{ left: `${plot.left / width * 100}%`, right: `${plot.right / width * 100}%`, top: `${plot.top / height * 100}%`, bottom: `${plot.bottom / height * 100}%` }}>
@@ -167,7 +155,7 @@ function ThreeMonthControlsChart({ months, selectedDay, onSelectDay, subjectLabe
           </div>
         </div>
       </div>
-      {selectedDay ? <div className="mt-3 grid gap-2 sm:grid-cols-3">{selectedValues.map(({ month, day }, index) => <div key={month.key} className="rounded-2xl border border-white/10 bg-white/[0.06] p-4"><div className="flex items-center justify-between gap-3"><p className="text-xs font-black capitalize">{selectedDay} {month.label}</p><span className="size-3 rounded-full" style={{ backgroundColor: revenueLineColors[index] }} /></div><p className="mt-3 text-2xl font-black tabular-nums text-white">{day?.controls || 0}</p><p className="text-[10px] font-bold uppercase tracking-wider text-white/45">schede completate</p><p className="mt-3 border-t border-white/10 pt-3 text-xs font-black text-[#f3a0c8]">{money.format(day?.revenue || 0)} attribuiti</p></div>)}</div> : <p className="mt-3 text-xs font-bold text-[#f3a0c8]">Clicca o tocca un giorno per confrontare il totale delle schede nei tre mesi.</p>}
+      {selectedDay ? <div className="mt-3 grid gap-2 sm:grid-cols-3">{selectedValues.map(({ month, day }, index) => <div key={month.key} className="rounded-2xl border border-white/10 bg-white/[0.06] p-4"><div className="flex items-center justify-between gap-3"><p className="text-xs font-black capitalize">{selectedDay} {month.label}</p><span className="size-3 rounded-full" style={{ backgroundColor: controlsLineColors[index] }} /></div><p className="mt-3 text-2xl font-black tabular-nums text-white">{day?.controls || 0}</p><p className="text-[10px] font-bold uppercase tracking-wider text-white/45">schede completate</p></div>)}</div> : <p className="mt-3 text-xs font-bold text-[#f3a0c8]">Clicca o tocca un giorno per confrontare il totale delle schede nei tre mesi.</p>}
     </div>
   );
 }
@@ -215,15 +203,6 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
   const [selectedComparisonDay, setSelectedComparisonDay] = useState<number | null>(null);
   const [selectedAnalyticsDay, setSelectedAnalyticsDay] = useState<{ monthKey: string; day: number } | null>(null);
   const [dayTooltip, setDayTooltip] = useState<{ x: number; y: number; month: AnalyticsMonth; day: AnalyticsDay } | null>(null);
-  const hourlyChartItems = useMemo(() => {
-    const byHour = new Map(data.hourlyClients.map((item) => [item.hour, item]));
-    const standardHours = Array.from({ length: 11 }, (_, index) => `${String(index + 10).padStart(2, "0")}:00`);
-    const hours = [...new Set([...standardHours, ...data.hourlyClients.map((item) => item.hour)])].sort();
-    return hours.map((hour) => byHour.get(hour) || { hour, count: 0, locations: [] });
-  }, [data.hourlyClients]);
-  const maxHourly = useMemo(() => Math.max(1, ...hourlyChartItems.map((item) => item.count)), [hourlyChartItems]);
-
-
   useEffect(() => {
     let active = true;
     fetch("/api/client-control/dashboard-analytics", { cache: "no-store" })
@@ -248,7 +227,7 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
   const selectedDayMonth = selectedWorker && selectedAnalyticsDay
     ? selectedWorker.months.find((month) => month.key === selectedAnalyticsDay.monthKey) || null
     : null;
-  const attributionPeriod = analytics?.months.length
+  const activityPeriod = analytics?.months.length
     ? (() => {
         const first = new Date(`${analytics.months[0].key}-01T12:00:00`);
         const lastMonth = analytics.months[analytics.months.length - 1];
@@ -283,14 +262,6 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
     : personnelView === "SICKNESS"
       ? sickness
       : data.leaves;
-  const financialItems = [
-    { label: "Disponibilità", value: data.availableCash, color: "#d75489", soft: "bg-[#fff0f6]", text: "text-[#a92f63]" },
-    { label: "Versamenti", value: data.monthDeposits, color: "#e174a5", soft: "bg-[#fff0f6]", text: "text-[#a92f63]" },
-    { label: "Prelievi", value: data.monthWithdrawals, color: "#d69a32", soft: "bg-amber-50", text: "text-amber-700" },
-    { label: "Spese", value: data.monthExpenses, color: "#e05b62", soft: "bg-red-50", text: "text-red-700" },
-  ];
-  const financialMax = Math.max(1, ...financialItems.map((item) => Math.abs(item.value)));
-
   function showPersonnelSection(view: "PRESENT" | "ABSENT" | "HOLIDAYS" | "SICKNESS" | "LATE") {
     const shouldOpen = personnelView !== view;
     setPersonnelView(shouldOpen ? view : null);
@@ -311,29 +282,28 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
 
   return (
     <div className={styles.dashboard}>
-      <header className={styles.pageHeader}>
-        <div>
-          <h1>Dashboard</h1>
-          <p>Stato in tempo reale · {data.scopeLabel}</p>
-        </div>
-        <button type="button" onClick={refresh} aria-label="Aggiorna i dati della dashboard" className={styles.refresh}>
-          <RefreshCw size={18} aria-hidden="true" className={refreshing ? "animate-spin motion-reduce:animate-none" : ""} /> Aggiorna
-        </button>
-      </header>
+      <DashboardCommunicationBanner userId={userId} compact>
+        <header className={styles.welcome}>
+          <DashboardSilk />
+          <div className={styles.intro}>
+            <p><CalendarDays size={16} aria-hidden="true" />{data.dateLabel}</p>
+            <h1>{greeting}{data.viewerName === "Direzione" ? "" : `, ${data.viewerName.split(" ")[0]}`}</h1>
+            <p><MapPin size={16} aria-hidden="true" />{data.scopeLabel}<span aria-hidden="true">·</span>Aggiornato alle {data.updatedAt}</p>
+          </div>
+          <button type="button" onClick={refresh} disabled={refreshing} aria-label="Aggiorna i dati della dashboard" className={styles.refresh}>
+            <RefreshCw size={17} aria-hidden="true" className={refreshing ? "animate-spin motion-reduce:animate-none" : ""} />
+            <span>Aggiorna</span>
+          </button>
+        </header>
+      </DashboardCommunicationBanner>
 
       <section aria-label="Direzione operativa" className={styles.metrics}>
         <Metric label="Presenti" value={String(data.presentNow)} note={`${data.clockedToday.length} timbrature oggi`} icon={Users} tone="green" active={personnelView === "PRESENT"} controls="personale-oggi" onClick={() => showPersonnelSection("PRESENT")} />
         <Metric label="Assenti" value={String(data.absentToday.length)} note="mancata timbratura o ritardo da confermare" icon={AlertTriangle} tone="red" active={personnelView === "ABSENT"} controls="personale-oggi" onClick={() => showPersonnelSection("ABSENT")} />
         <Metric label="Ferie" value={String(holidays.length)} note="assenze approvate" icon={Umbrella} tone="gold" active={personnelView === "HOLIDAYS"} controls="assenze-attive" onClick={() => showPersonnelSection("HOLIDAYS")} />
         <Metric label="Malattia" value={String(sickness.length)} note="assenze registrate" icon={HeartPulse} tone="red" active={personnelView === "SICKNESS"} controls="assenze-attive" onClick={() => showPersonnelSection("SICKNESS")} />
-        <Metric label="Ritardi" value={String(data.lateStaff.length)} note="presi in visione" icon={Clock3} active={personnelView === "LATE"} controls="personale-oggi" onClick={() => showPersonnelSection("LATE")} />
+        <Metric label="Ritardi" value={String(data.lateStaff.length)} note="entrate dopo l’orario" icon={Clock3} active={personnelView === "LATE"} controls="personale-oggi" onClick={() => showPersonnelSection("LATE")} />
       </section>
-
-      <DashboardCommunicationBanner userId={userId} compact>
-        <div className={styles.greeting}>
-          <p><strong>{greeting}, {data.viewerName.split(" ")[0]}</strong><span>Ecco cosa sta succedendo oggi nei tuoi saloni.</span></p>
-        </div>
-      </DashboardCommunicationBanner>
 
       {personnelView === "PRESENT" || personnelView === "ABSENT" || personnelView === "LATE" ? (
         <section id="personale-oggi" className={styles.panel}>
@@ -399,81 +369,32 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
         </section>
       ) : null}
 
-      <section className={styles.panel} aria-labelledby="financial-heading">
-        <div className={styles.sectionHeader}>
-          <div>
-            <h2 id="financial-heading">Andamento finanziario</h2>
-            <p>{data.financialPeriodLabel} · disponibilità e movimenti reali</p>
-          </div>
-          <Link href="/cash" className={styles.refresh}>Apri cassa <ChevronRight size={16} aria-hidden="true" /></Link>
-        </div>
-        <div className={styles.financialGrid}>
-          <Link href="/cash" aria-label={`Apri cassa. Disponibilità attuale ${money.format(data.availableCash)}`} className={styles.financialSummary}>
-            <span className={styles.metricIcon} data-tone="green"><WalletCards size={24} aria-hidden="true" /></span>
-            <span className={styles.metricLabel}>Disponibilità</span>
-            <strong>{money.format(data.availableCash)}</strong>
-            <span className={styles.monthTotal}>Totale ricavato nel mese <b>{money.format(data.monthRevenue)}</b></span>
-          </Link>
-          <div className={styles.financialItems}>
-            {financialItems.map((item) => (
-              <Link key={item.label} href="/cash" aria-label={`Apri cassa. ${item.label}: ${money.format(item.value)}`} className={styles.financialItem}>
-                <div className="flex items-start justify-between gap-3">
-                  <div><p className={styles.metricLabel}>{item.label}</p><strong>{money.format(item.value)}</strong></div>
-                  <Banknote size={20} className={item.text} aria-hidden="true" />
-                </div>
-                <div className={styles.financialBar} aria-hidden="true"><span style={{ width: `${Math.max(item.value > 0 ? 7 : 0, Math.abs(item.value) / financialMax * 100)}%`, backgroundColor: item.color }} /></div>
-                <span className={styles.financialFootnote}>{item.label === "Disponibilità" ? "Saldo attuale" : "Totale del mese"}<ChevronRight size={14} aria-hidden="true" /></span>
-              </Link>
-            ))}
-          </div>
-        </div>
-        <div className={styles.cashFooter}><span>Chiusure cassa ieri</span><strong>{money.format(data.yesterdayCashClosings)}</strong></div>
-      </section>
-
       <div className={styles.activityGrid}>
-      <section className={`${styles.panel} p-5 lg:p-6`}>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <button type="button" onClick={() => router.push("/client-control?date=today")} className="mt-1 inline-flex min-h-11 items-center gap-2 rounded-lg text-left text-xl font-black text-[#171719] transition hover:text-[#9d315f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9d315f] motion-reduce:transition-none dark:text-white dark:hover:text-[#f3a0c8]"><TrendingUp className="size-5 text-[#eb5da3]" /> Controlli cliente completati per ora</button>
-          </div>
-          <button type="button" onClick={() => router.push("/client-control?date=today")} aria-label={`Apri tutte le ${data.clientsToday} schede Controllo Cliente completate oggi`} className="min-h-11 rounded-xl px-3 text-left text-[#171719] transition hover:bg-[#fff0f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9d315f] motion-reduce:transition-none dark:text-white dark:hover:bg-white/5 sm:text-right"><strong className="text-3xl font-black">{data.clientsToday}</strong><p className="text-xs text-[#6f676b] dark:text-white/55">schede oggi · apri controlli</p></button>
-        </div>
-        <div className="mt-6 overflow-x-auto pb-2">
-          <div className="flex min-w-[720px] items-end gap-4 border-b border-[#dfd5dd] px-3 pt-8 dark:border-white/15">
-            {hourlyChartItems.map((item) => (
-              <button key={item.hour} type="button" onClick={() => router.push(`/client-control?date=today&hour=${encodeURIComponent(item.hour.slice(0, 2))}`)} aria-label={`Apri ${item.count} schede completate alle ${item.hour}`} className="group flex min-h-36 min-w-16 flex-1 flex-col items-center justify-end rounded-t-2xl text-[#171719] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9d315f] dark:text-white">
-                <strong className="mb-2 text-sm tabular-nums">{item.count}</strong>
-                <span className="w-full max-w-16 rounded-t-xl bg-[#ee78ad] transition group-hover:bg-[#d95b93]" style={{ height: `${Math.max(28, item.count / maxHourly * 108)}px` }} />
-                <span className="py-3 text-xs font-black">{item.hour}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
+        <DashboardHourly data={data} />
 
-      <aside>
+      <aside className={styles.inbox}>
         <section className={`${styles.panel} h-full p-5 lg:p-6`}>
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="mt-1 text-xl font-black text-[#171719] dark:text-white">Da gestire</h2>
+              <h2 className="mt-1 text-xl font-semibold text-[#281528] dark:text-white">Da verificare</h2>
             </div>
-            <span className="grid size-10 place-items-center rounded-full bg-[#fff0f6] text-[#b62f69]"><AlertTriangle className="size-4" aria-hidden="true" /></span>
+            <Link href="/schedules" className={styles.planning}><CalendarDays size={15} /> Turni</Link>
           </div>
           <div className="mt-5 divide-y divide-black/[0.06] dark:divide-white/10">
             <button type="button" onClick={() => showPersonnelSection("ABSENT")} className="flex min-h-16 w-full items-center gap-3 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a91]">
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-red-50 text-red-600"><AlertTriangle className="size-4" /></span>
-              <span className="min-w-0 flex-1"><strong className="block text-sm text-[#171719] dark:text-white">Assenze da verificare</strong><span className="text-xs text-black/45 dark:text-white/45">Situazione odierna</span></span>
-              <strong className="text-lg tabular-nums text-[#b62f69]">{data.absentToday.length}</strong>
+              <span className="min-w-0 flex-1"><strong className="block text-sm text-[#171719] dark:text-white">Assenze</strong><span className="text-xs text-black/60 dark:text-white/65">Situazione odierna</span></span>
+              <strong className="text-lg tabular-nums text-[#b62f69]">{data.absentToday.length}</strong><ChevronRight size={16} aria-hidden="true" />
             </button>
             <button type="button" onClick={() => showPersonnelSection("LATE")} className="flex min-h-16 w-full items-center gap-3 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a91]">
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-amber-50 text-amber-700"><Clock3 className="size-4" /></span>
-              <span className="min-w-0 flex-1"><strong className="block text-sm text-[#171719] dark:text-white">Ritardi</strong><span className="text-xs text-black/45 dark:text-white/45">Da prendere in visione</span></span>
-              <strong className="text-lg tabular-nums text-[#b62f69]">{data.lateStaff.length}</strong>
+              <span className="min-w-0 flex-1"><strong className="block text-sm text-[#171719] dark:text-white">Ritardi</strong><span className="text-xs text-black/60 dark:text-white/65">Entrate dopo l’orario</span></span>
+              <strong className="text-lg tabular-nums text-[#b62f69]">{data.lateStaff.length}</strong><ChevronRight size={16} aria-hidden="true" />
             </button>
             <Link href="/cedolini" className="flex min-h-16 items-center gap-3 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a91]">
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#fff0f6] text-[#b62f69]"><FileWarning className="size-4" /></span>
-              <span className="min-w-0 flex-1"><strong className="block text-sm text-[#171719] dark:text-white">Buste paga</strong><span className="block truncate text-xs text-black/45 dark:text-white/45">{data.payrollMonthLabel}</span></span>
-              <strong className="text-lg tabular-nums text-[#b62f69]">{data.missingPayslips.length}</strong>
+              <span className="min-w-0 flex-1"><strong className="block text-sm text-[#171719] dark:text-white">Cedolini mancanti</strong><span className="block truncate text-xs text-black/60 dark:text-white/65">{data.payrollMonthLabel}</span></span>
+              <strong className="text-lg tabular-nums text-[#b62f69]">{data.missingPayslips.length}</strong><ChevronRight size={16} aria-hidden="true" />
             </Link>
           </div>
         </section>
@@ -484,13 +405,12 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
       <section className={styles.analytics}>
         <div className="flex flex-col gap-6 border-b border-white/10 p-6 lg:flex-row lg:items-end lg:justify-between lg:p-8">
           <div>
-            <h2 className="mt-2 text-2xl font-black tracking-[-0.025em] sm:text-3xl">Confronto ultimi 3 mesi</h2>
-            <p className="mt-1 text-sm text-white/60">Schede cliente, servizi e fatturazione attribuita · giorni 1–31</p>
+            <h2 className="mt-2 text-2xl font-black tracking-[-0.025em] sm:text-3xl">Ultimi tre mesi</h2>
+            <p className="mt-1 text-sm text-white/60">Schede cliente e servizi per persona</p>
           </div>
           {analytics ? (
-            <div className="grid grid-cols-3 gap-2 sm:min-w-[470px]">
+            <div className="grid grid-cols-2 gap-2 sm:min-w-[300px]">
               <div className="rounded-2xl border border-white/10 bg-white/[0.07] px-4 py-3"><strong className="block text-xl tabular-nums sm:text-2xl">{analytics.totals.controls}</strong><p className="mt-1 text-[9px] font-bold uppercase tracking-wider text-white/50">Schede</p></div>
-              <div className="rounded-2xl border border-white/10 bg-white/[0.07] px-4 py-3"><strong className="block truncate text-base tabular-nums text-[#f3a0c8] sm:text-xl">{money.format(analytics.totals.revenue)}</strong><p className="mt-1 text-[9px] font-bold uppercase tracking-wider text-white/50">Fatturato</p></div>
               <div className="rounded-2xl border border-white/10 bg-white/[0.07] px-4 py-3"><strong className="block text-xl tabular-nums sm:text-2xl">{analytics.workers.filter((worker) => worker.controls > 0).length}</strong><p className="mt-1 text-[9px] font-bold uppercase tracking-wider text-white/50">Staff attivo</p></div>
             </div>
           ) : null}
@@ -504,7 +424,7 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
           <div className="grid gap-5 p-5 lg:p-8 xl:grid-cols-[280px_minmax(0,1fr)]">
             <div className="min-w-0 rounded-[24px] border border-white/10 bg-black/10 p-4">
               <div className="flex items-center justify-between gap-3">
-                <h3 className="font-bold">Performance staff</h3>
+                <h3 className="font-bold">Attività dello staff</h3>
                 <span className="rounded-full bg-white/10 px-2.5 py-1 text-[9px] font-black uppercase text-white/55">3 mesi</span>
               </div>
               <div className="mt-4 flex gap-3 overflow-x-auto pb-2 xl:max-h-[430px] xl:flex-col xl:overflow-x-hidden xl:overflow-y-auto xl:pr-1">
@@ -530,16 +450,12 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
                 <div className="grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
                 <div className="rounded-[24px] border border-white/15 bg-[#2c1823] p-5 text-white shadow-[0_18px_50px_rgba(0,0,0,0.20)]">
                   <div className="flex items-center gap-3"><Avatar name={selectedWorker.name} photoUrl={selectedWorker.photoUrl} size={58} /><div><h3 className="text-lg font-black">{selectedWorker.name}</h3><p className="text-xs text-white/50">Vista personale · 3 mesi</p></div></div>
-                  <div className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-1">
-                    <div className="rounded-2xl bg-white/[0.06] p-4"><p className="text-[10px] font-bold uppercase text-white/50">Clienti svolti</p><strong className="mt-1 block text-2xl tabular-nums">{selectedWorker.controls}</strong></div>
-                    <div className="rounded-2xl bg-white/[0.06] p-4"><p className="text-[10px] font-bold uppercase text-white/50">Media per cliente</p><strong className="mt-1 block text-xl tabular-nums text-[#f3a0c8]">{money.format(selectedWorker.averageRevenue)}</strong></div>
-                    <div className="col-span-2 rounded-2xl border border-white/10 bg-white/[0.07] p-4 xl:col-span-1">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-white/55">{selectedDayDetails ? "Fatturazione del giorno" : "Fatturazione attribuita"}</p>
-                      <strong className="mt-1 block text-xl tabular-nums text-[#f3a0c8]">{money.format(selectedDayDetails?.revenue ?? selectedWorker.revenue)}</strong>
-                      <p className="mt-2 text-[10px] font-semibold leading-4 text-white/50">{selectedDayDetails && selectedDayMonth ? `${selectedDayDetails.day} ${selectedDayMonth.label} · ${selectedDayDetails.controls} clienti` : attributionPeriod}</p>
-                      {selectedDayDetails ? <button type="button" onClick={() => setSelectedAnalyticsDay(null)} className="mt-3 min-h-11 rounded-xl border border-white/15 px-3 text-[10px] font-black uppercase text-white/70 transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f080b7]">Mostra totale periodo</button> : <p className="mt-2 text-[10px] font-semibold text-[#f3a0c8]">Tocca un giorno per vedere il ricavo</p>}
+                    <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.07] p-4">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-white/55">{selectedDayDetails ? "Schede del giorno" : "Schede del periodo"}</p>
+                      <strong className="mt-1 block text-xl tabular-nums text-[#f3a0c8]">{selectedDayDetails?.controls ?? selectedWorker.controls}</strong>
+                      <p className="mt-2 text-[10px] font-semibold leading-4 text-white/50">{selectedDayDetails && selectedDayMonth ? `${selectedDayDetails.day} ${selectedDayMonth.label}` : activityPeriod}</p>
+                      {selectedDayDetails ? <button type="button" onClick={() => setSelectedAnalyticsDay(null)} className="mt-3 min-h-11 rounded-xl border border-white/15 px-3 text-[10px] font-black uppercase text-white/70 transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f080b7]">Mostra totale periodo</button> : <p className="mt-2 text-[10px] font-semibold text-[#f3a0c8]">Seleziona un giorno per vedere le schede completate.</p>}
                     </div>
-                  </div>
                 </div>
 
                 <div className="min-w-0 rounded-[24px] border border-white/10 bg-white/[0.045] p-4 sm:p-5">
@@ -552,7 +468,7 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
                           <div className="sticky left-0 z-10 self-stretch bg-[#24151d] pr-3 shadow-[12px_0_18px_-14px_rgba(0,0,0,0.95)]">
                             <div className="flex h-full flex-col justify-center">
                               <p className="truncate text-xs font-black capitalize">{month.label}</p>
-                              <p className="mt-1 text-[10px] text-white/45">{month.controls} schede · {money.format(month.revenue)}</p>
+                              <p className="mt-1 text-[10px] text-white/45">{month.controls} schede</p>
                             </div>
                           </div>
                           {month.days.map((day) => (
@@ -561,7 +477,7 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
                                 type="button"
                                 disabled={!day.valid}
                                 aria-pressed={selectedAnalyticsDay?.monthKey === month.key && selectedAnalyticsDay.day === day.day}
-                                aria-label={`${day.day} ${month.label}: ${day.controls} schede, ${money.format(day.revenue)} attribuiti`}
+                                aria-label={`${day.day} ${month.label}: ${day.controls} schede`}
                                 onClick={() => day.valid && setSelectedAnalyticsDay({ monthKey: month.key, day: day.day })}
                                 onMouseEnter={(event) => {
                                   if (!day.valid || day.controls < 1) return;
@@ -595,7 +511,7 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
                 </div>
               </div>
             ) : null}
-            {dayTooltip ? <div className="pointer-events-none fixed z-[200] w-72 -translate-x-1/2 -translate-y-full rounded-2xl border border-white/15 bg-[#101725]/[0.98] p-4 text-left text-white shadow-[0_20px_70px_rgba(0,0,0,0.52)] backdrop-blur-xl" style={{ left: dayTooltip.x, top: dayTooltip.y }}><div className="flex justify-between gap-3"><strong className="text-xs capitalize">{dayTooltip.day.day} {dayTooltip.month.label}</strong><span className="text-xs font-black text-[#f3a0c8]">{dayTooltip.day.controls} schede</span></div><p className="mt-1 text-sm font-black text-[#f3a0c8]">{money.format(dayTooltip.day.revenue)} attribuiti</p><div className="mt-3 space-y-1.5 border-t border-white/10 pt-3">{dayTooltip.day.services.slice(0, 6).map((service) => <p key={service.name} className="flex justify-between gap-3 text-[10px] text-white/75"><span className="truncate">{service.name}</span><strong>×{service.count}</strong></p>)}</div></div> : null}
+            {dayTooltip ? <div className="pointer-events-none fixed z-[200] w-72 -translate-x-1/2 -translate-y-full rounded-2xl border border-white/15 bg-[#101725]/[0.98] p-4 text-left text-white shadow-[0_20px_70px_rgba(0,0,0,0.52)] backdrop-blur-xl" style={{ left: dayTooltip.x, top: dayTooltip.y }}><div className="flex justify-between gap-3"><strong className="text-xs capitalize">{dayTooltip.day.day} {dayTooltip.month.label}</strong><span className="text-xs font-black text-[#f3a0c8]">{dayTooltip.day.controls} schede</span></div><div className="mt-3 space-y-1.5 border-t border-white/10 pt-3">{dayTooltip.day.services.slice(0, 6).map((service) => <p key={service.name} className="flex justify-between gap-3 text-[10px] text-white/75"><span className="truncate">{service.name}</span><strong>×{service.count}</strong></p>)}</div></div> : null}
           </div>
         )}
       </section>

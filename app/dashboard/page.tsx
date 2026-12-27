@@ -143,8 +143,6 @@ export default async function DashboardPage() {
     const userScope = {};
     const locationScope = {};
     const responseLocationScope = {};
-    const yesterdayStart = new Date(statusToday);
-    yesterdayStart.setUTCDate(yesterdayStart.getUTCDate() - 1);
     const todayInstantStart = romeInstantStart(statusToday);
     const tomorrowInstantStart = romeInstantStart(statusTomorrow);
     const previousMonthDate = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() - 1, 1));
@@ -174,10 +172,6 @@ export default async function DashboardPage() {
       controlForms,
       todayResponses,
       payrollDocuments,
-      closings,
-      vaultWithdrawals,
-      weekClosings,
-      latestMonthClose,
     ] = await Promise.all([
       safe(prisma.user.findMany({
         where: { active: true, role: { notIn: ["ZERO", "SUPER_ADMIN"] }, ...userScope },
@@ -227,18 +221,6 @@ export default async function DashboardPage() {
         },
         select: { user_id: true },
       }), []),
-      safe(prisma.cashClosing.findMany({
-        where: { date: { lt: statusTomorrow }, ...locationScope },
-        orderBy: { created_at: "desc" },
-      }), []),
-      safe(prisma.cashVaultWithdrawal.findMany({
-        where: { date: { lt: statusTomorrow }, ...locationScope },
-        orderBy: { created_at: "desc" },
-      }), []),
-      safe(prisma.setting.findMany({
-        where: { key: { startsWith: "cash_week_close:" } },
-      }), []),
-      safe(prisma.cashMonthClose.findFirst({ orderBy: { month: "desc" } }), null),
     ]);
 
     const logsByUser = new Map<string, typeof attendanceLogs>();
@@ -331,93 +313,6 @@ export default async function DashboardPage() {
       locations: Array.from(locations.entries()).map(([name, count]) => ({ name, count })),
     }));
 
-    let openPeriodStart: Date | null = null;
-    if (latestMonthClose?.month) {
-      const [closedYear, closedMonth] = latestMonthClose.month.split("-").map(Number);
-      openPeriodStart = new Date(Date.UTC(closedYear, closedMonth, 1));
-    }
-    const latestClosingByLocationDay = new Map<string, (typeof closings)[number]>();
-    for (const closing of closings) {
-      if (openPeriodStart && closing.date < openPeriodStart) continue;
-      const key = `${closing.location_id}:${closing.date.toISOString().slice(0, 10)}`;
-      if (!latestClosingByLocationDay.has(key)) latestClosingByLocationDay.set(key, closing);
-    }
-    const openClosings = Array.from(latestClosingByLocationDay.values());
-    const yesterdayClosingsByLocation = new Map<string, (typeof closings)[number]>();
-    for (const closing of closings) {
-      if (closing.date < yesterdayStart || closing.date >= statusToday) continue;
-      if (!yesterdayClosingsByLocation.has(closing.location_id)) {
-        yesterdayClosingsByLocation.set(closing.location_id, closing);
-      }
-    }
-    const yesterdayCashClosings = Array.from(yesterdayClosingsByLocation.values())
-      .reduce((sum, closing) => sum + closing.withdrawn, 0);
-    const openVaultWithdrawals = vaultWithdrawals.filter((row) => !openPeriodStart || row.date >= openPeriodStart);
-    const weekCloseRange = (setting: (typeof weekClosings)[number]) => {
-      const value = setting.value as { weekKey?: string } | null;
-      if (!value?.weekKey) return null;
-      const [startKey, endKey] = value.weekKey.split(":");
-      const rangeStart = new Date(`${startKey}T00:00:00.000Z`);
-      const rangeEnd = new Date(`${endKey || startKey}T23:59:59.999Z`);
-      if (!endKey) rangeEnd.setUTCDate(rangeEnd.getUTCDate() + 6);
-      return { start: rangeStart, end: rangeEnd, locationId: setting.key.split(":")[1] || null };
-    };
-    const openWeekClosings = weekClosings.filter((setting) => {
-      const range = weekCloseRange(setting);
-      if (!range) return false;
-      if (scopedLocationId && range.locationId !== scopedLocationId) return false;
-      return !openPeriodStart || range.end >= openPeriodStart;
-    });
-    const depositedCash = openWeekClosings.reduce((sum, setting) => {
-      const value = setting.value as { bank_deposit?: number } | null;
-      const amount = Number(value?.bank_deposit || 0);
-      return sum + (Number.isFinite(amount) ? amount : 0);
-    }, 0);
-    const recordedWithdrawals = openWeekClosings.reduce((sum, setting) => {
-      const value = setting.value as { withdrawals?: number } | null;
-      const amount = Number(value?.withdrawals || 0);
-      return sum + (Number.isFinite(amount) ? amount : 0);
-    }, 0);
-    const unclosedVaultWithdrawals = openVaultWithdrawals.filter((withdrawal) => !openWeekClosings.some((setting) => {
-      const range = weekCloseRange(setting);
-      return Boolean(range && range.locationId === withdrawal.location_id && withdrawal.date >= range.start && withdrawal.date <= range.end);
-    }));
-    const availableCash = openClosings.reduce((sum, row) => sum + row.withdrawn, 0)
-      - depositedCash
-      - recordedWithdrawals
-      - unclosedVaultWithdrawals.reduce((sum, row) => sum + row.amount, 0);
-    const monthExpenses = vaultWithdrawals
-      .filter((row) => row.date >= start && row.date < end)
-      .reduce((sum, row) => sum + row.amount, 0);
-    const latestMonthClosingByLocationDay = new Map<string, (typeof closings)[number]>();
-    for (const closing of closings) {
-      if (closing.date < start || closing.date >= end) continue;
-      const dayKey = closing.date.toISOString().slice(0, 10);
-      const key = `${closing.location_id}:${dayKey}`;
-      if (!latestMonthClosingByLocationDay.has(key)) latestMonthClosingByLocationDay.set(key, closing);
-    }
-    const monthRevenue = Array.from(latestMonthClosingByLocationDay.values())
-      .reduce((sum, closing) => sum + closing.withdrawn, 0);
-    const monthWeekClosings = weekClosings.filter((setting) => {
-      const value = setting.value as { weekKey?: string; locationId?: string } | null;
-      if (!value?.weekKey) return false;
-      if (scopedLocationId && value.locationId !== scopedLocationId) return false;
-      const [rangeStart, rangeEnd] = value.weekKey.split(":");
-      const endDate = new Date(`${rangeEnd || rangeStart}T00:00:00.000Z`);
-      if (!rangeEnd) endDate.setUTCDate(endDate.getUTCDate() + 6);
-      return endDate >= start && endDate < end;
-    });
-    const monthDeposits = monthWeekClosings.reduce((sum, setting) => {
-      const value = setting.value as { bank_deposit?: number } | null;
-      const amount = Number(value?.bank_deposit || 0);
-      return sum + (Number.isFinite(amount) ? amount : 0);
-    }, 0);
-    const monthWithdrawals = monthWeekClosings.reduce((sum, setting) => {
-      const value = setting.value as { withdrawals?: number } | null;
-      const amount = Number(value?.withdrawals || 0);
-      return sum + (Number.isFinite(amount) ? amount : 0);
-    }, 0);
-
     const payrollUserIds = new Set(payrollDocuments.map((document) => document.user_id));
     const formatDate = (date: Date) => new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit" }).format(date);
     const leaveRows: ManagementDashboardData["leaves"] = approvedNonLateLeaveRequests.map((request) => ({
@@ -451,6 +346,7 @@ export default async function DashboardPage() {
       viewerName: currentUser.name || "Direzione",
       scopeLabel: scopedLocationId ? currentUser.location?.name || "Sede assegnata" : "Tutti i saloni",
       updatedAt: romeTime(new Date()),
+      dateLabel: new Intl.DateTimeFormat("it-IT", { dateStyle: "full", timeZone: "Europe/Rome" }).format(new Date()),
       presentNow: clockedToday.filter((staff) => staff.status === "IN" || staff.status === "BREAK").length,
       clockedToday,
       absentToday,
@@ -458,13 +354,6 @@ export default async function DashboardPage() {
       leaves: leaveRows,
       clientsToday: countedResponses.length,
       hourlyClients,
-      yesterdayCashClosings,
-      availableCash,
-      monthDeposits,
-      monthWithdrawals,
-      monthExpenses,
-      monthRevenue,
-      financialPeriodLabel: new Intl.DateTimeFormat("it-IT", { month: "long", year: "numeric", timeZone: "UTC" }).format(start),
       missingPayslips: managementUsers.filter((user) => !payrollUserIds.has(user.id)).map((user) => ({
         id: user.id,
         name: user.name,
