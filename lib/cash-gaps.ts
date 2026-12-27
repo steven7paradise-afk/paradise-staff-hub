@@ -9,7 +9,7 @@ const shopifySites = new Map([
   ["gid://shopify/Location/108371673434", "Salone Repubblica"],
 ]);
 
-export function missingCashClosings(
+function collectCash(
   revenue: Pick<ShopifyDailyRevenue, "available" | "payments" | "refunds">,
   locations: { id: string; name: string }[],
   closings: { date: Date; location_id: string }[],
@@ -18,7 +18,7 @@ export function missingCashClosings(
   const gaps = new Map<string, CashGap>();
   const closed = new Set(closings.map(c => c.location_id + ":" + c.date.toISOString().slice(0, 10)));
   const unmapped = new Set<string>();
-  if (!revenue.available) return { rows: [], totalCents: 0, incomplete: true };
+  if (!revenue.available) return { rows: [], incomplete: true };
 
   for (const [entries, sign] of [[revenue.payments, 1], [revenue.refunds, -1]] as const) {
     for (const entry of entries) {
@@ -39,7 +39,23 @@ export function missingCashClosings(
       gaps.set(key, row);
     }
   }
-  const rows = [...gaps.values()].filter(row => !unmapped.has(row.date) && row.cents > 0)
+  const rows = [...gaps.values()].filter(row => !unmapped.has(row.date))
     .sort((a,b) => a.date.localeCompare(b.date));
-  return { rows, totalCents: rows.reduce((sum, row) => sum + row.cents, 0), incomplete: unmapped.size > 0 };
+  return { rows, incomplete: unmapped.size > 0 };
+}
+
+export function missingCashClosings(...args: Parameters<typeof collectCash>) {
+  const result = collectCash(...args);
+  const rows = result.rows.filter(row => row.cents > 0);
+  return { rows, totalCents: rows.reduce((sum, row) => sum + row.cents, 0), incomplete: result.incomplete };
+}
+
+export function shopifyCashForDay(
+  revenue: Parameters<typeof collectCash>[0],
+  locations: Parameters<typeof collectCash>[1],
+  locationId: string,
+  date: string,
+) {
+  const { rows } = collectCash(revenue, locations, [], "9999-12-31");
+  return rows.find(row => row.date === date && row.locationId === locationId)?.cents ?? null;
 }

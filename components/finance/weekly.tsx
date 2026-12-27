@@ -1,7 +1,7 @@
 "use client"
 import {Documents,Picker,Operator} from './documents'
 import {useState,useEffect} from 'react'
-import {ArrowLeft,ChevronRight,ChevronLeft,CalendarDays,Download,LockKeyhole,RotateCcw,CheckCircle2,Store,WalletCards,ArrowDownLeft,ArrowUpRight,Plus,ChevronDown,Sun,Moon} from 'lucide-react'
+import {ArrowLeft,ChevronRight,ChevronLeft,CalendarDays,Download,LockKeyhole,RotateCcw,CheckCircle2,Store,WalletCards,ArrowDownLeft,ArrowUpRight,Plus,ChevronDown} from 'lucide-react'
 import {periodBounds} from '@/lib/cash-week'
 import {weeklyReport} from './report'
 import {storage,encode} from './documents'
@@ -21,7 +21,7 @@ function toWeek(locationId:string,weekKey:string,closings:any[],vault:any[]){
  return {a,b,locationId,weekKey,days,costs,declared:total(days),spent:total(costs)}
 }
 export function Weekly({weekKey,saved,closings,vault,locations,back}:any){
- const [panel,setPanel]=useState(root),[dark,toggle]=useState(false)
+ const [panel,setPanel]=useState(root)
  useEffect(()=>{const read=()=>setPanel(location.hash.slice(1)||root);read();window.addEventListener('hashchange',read);return()=>window.removeEventListener('hashchange',read)},[])
  const active=locations.filter((l:any)=>l.active)
  const [site,filter]=useState(''),[month,select]=useState(''),[tab,setTab]=useState(panel===root+'/nuova'?'new':'archive')
@@ -67,8 +67,8 @@ export function Weekly({weekKey,saved,closings,vault,locations,back}:any){
  const draft=valid?data(salon,shift(start,6)===end&&new Date(start+'T12:00').getDay()===1?start:start+':'+end):null
  const overlap=valid&&history.find((h:any)=>h.locationId===salon&&h.a<=end&&h.b>=start)
  const detail=id&&locations.some((l:any)=>l.id===id)&&/^\d{4}-\d\d-\d\d(:\d{4}-\d\d-\d\d)?$/.test(k||'')&&!!periodBounds(k)
- return <main className={dark?'fin light weekly':'fin weekly'}><div className="shell">
- <header><button onClick={()=>detail?go(root):location.assign(back)}><ArrowLeft/>{detail?'Tutte le chiusure':'Cassa e chiusure'}</button><img src="/logo.png" alt="Paradise"/><div className="tools"><button onClick={()=>toggle(!dark)} aria-label="Cambia tema">{dark?<Moon/>:<Sun/>}</button></div></header>
+ return <div className="fin weekly"><div className="shell">
+ <header><button onClick={()=>detail?go(root):location.assign(back)}><ArrowLeft/>{detail?'Tutte le chiusure':'Cassa e chiusure'}</button></header>
  {detail?<Detail key={panel+!!current} row={current||data(id,k)} locked={!!current} name={name(id)} persist={persist} conflict={history.some((h:any)=>h.locationId===id&&h.a<=(k.split(':')[1]||shift(k,6))&&h.b>=k.split(':')[0])}/>:<>
  <div className="heading"><h1>Chiusure settimanali</h1><button className="primary" onClick={()=>{setTab('new');go(root+'/nuova')}}><Plus/>Nuova chiusura</button></div>
  <div className="weekTools"><div className="tabs">{[['archive','Archivio',history],['open','Da chiudere',pending]].map(([key,title,all]:any)=><button key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);go(root)}}>{title} <b>{all.filter(match).length}</b></button>)}</div>
@@ -86,7 +86,7 @@ export function Weekly({weekKey,saved,closings,vault,locations,back}:any){
  <strong>{euro(r.closed_at?Math.round(r.bank_deposit*100):r.declared-r.spent)}<small>{r.closed_at?'Versato':'Disponibile'}</small></strong><ChevronRight/></button>)}
  {!list.length&&<p>Nessun periodo per i filtri selezionati.</p>}</section>}
  </>}
- </div></main>
+ </div></div>
 }
 function Detail({row:r,locked,name,persist,conflict,inline=false}:any){
  const [bank,setBank]=useState(locked?String(r.bank_deposit):'')

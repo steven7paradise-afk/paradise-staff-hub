@@ -19,24 +19,24 @@
 
 :global(.dark) .trigger {
   color: #fff7fa;
-  background: #381e2a;
+  background: #242326;
 }
 
 .drawer:global(.mobile-liquid-sidebar),
 :global(.dark) .drawer:global(.mobile-liquid-sidebar) {
-  --mobile-sidebar-surface: #28151e;
-  --mobile-sidebar-control: #381e2a;
-  --mobile-sidebar-active: #653148;
+  --mobile-sidebar-surface: #101012;
+  --mobile-sidebar-control: #242326;
+  --mobile-sidebar-active: #f6bed9;
   --mobile-sidebar-ink: #fff7fa;
-  --mobile-sidebar-muted: #d5bbc8;
-  --mobile-sidebar-border: #5c394b;
+  --mobile-sidebar-muted: #cbc6ca;
+  --mobile-sidebar-border: #373439;
   --mobile-sidebar-accent: #f5b7d1;
   --light-sidebar-text: var(--mobile-sidebar-ink);
   --light-sidebar-icon: var(--mobile-sidebar-muted);
   --dark-sidebar-text: var(--mobile-sidebar-ink);
   --dark-sidebar-icon: var(--mobile-sidebar-muted);
   --sidebar-active-bg: var(--mobile-sidebar-active);
-  --sidebar-active-text: var(--mobile-sidebar-ink);
+  --sidebar-active-text: #321527;
   --sidebar-active-icon: var(--mobile-sidebar-accent);
   background: var(--mobile-sidebar-surface) !important;
   border-color: var(--mobile-sidebar-border) !important;
@@ -53,7 +53,8 @@
 .drawer:global(.mobile-liquid-sidebar) :is(input, :global(.mobile-sidebar-close), :global(.mobile-sidebar-profile), :global(.mobile-sidebar-theme), :global(.mobile-sidebar-area-switch), .logout) {
   background: var(--mobile-sidebar-control) !important;
   border-color: var(--mobile-sidebar-border) !important;
-  color: var(--mobile-sidebar-ink) !important;
+  color: var(--sidebar-active-text) !important;
+  border-radius: 16px;
   box-shadow: none;
 }
 
@@ -74,7 +75,8 @@
 .drawer:global(.mobile-liquid-sidebar) :is(:global(.mobile-sidebar-area-button.is-active), :global(.mobile-sidebar-link.active)) {
   background: var(--mobile-sidebar-active) !important;
   border-color: transparent !important;
-  color: var(--mobile-sidebar-ink) !important;
+  color: var(--sidebar-active-text) !important;
+  border-radius: 16px;
   box-shadow: none;
 }
 
@@ -93,7 +95,7 @@
 }
 
 .drawer:global(.mobile-liquid-sidebar) :is(.logout, :global(.mobile-sidebar-close)):hover {
-  background: var(--mobile-sidebar-active) !important;
+  background: var(--mobile-sidebar-control) !important;
 }
 
 .drawer :is(a, button, input):focus-visible,

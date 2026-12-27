@@ -1,6 +1,6 @@
 "use client"
 import {useEffect,useState,type ReactNode} from 'react'
-import {ArrowDownLeft,ArrowUpRight,ArrowLeftRight,WalletCards,Eye,EyeOff,CalendarDays,Bell,Sun,Moon,MapPin,Clock3,ShoppingBag,Vault,ChevronLeft,ChevronRight,ShieldCheck,ChartNoAxesColumn,Store} from 'lucide-react'
+import {ArrowDownLeft,ArrowUpRight,ArrowLeftRight,WalletCards,Eye,EyeOff,CalendarDays,MapPin,Clock3,ShoppingBag,Vault,ChevronLeft,ChevronRight,ShieldCheck,ChartNoAxesColumn,Store} from 'lucide-react'
 import {CashCalendar} from '../cash-calendar'
 import {CashDaySelector} from '../cash-day-selector'
 
@@ -13,7 +13,7 @@ type Props={
  available:number,income:number,spent:number,shopify:number|null
 }
 export function Dashboard(p:Props){
- const [light,toggle]=useState(false),[hidden,hide]=useState(false),[panel,setPanel]=useState('giornata')
+ const [hidden,hide]=useState(false),[panel,setPanel]=useState('giornata')
  useEffect(()=>{
   const read=()=>{
    const hash=location.hash.slice(1)
@@ -40,10 +40,10 @@ export function Dashboard(p:Props){
  const power=(label:string,value:number|null)=><article className="power"><div className="line"><button onClick={()=>hide(!hidden)}>{label} {hidden?<EyeOff/>:<Eye/>}</button><button className="circle" aria-label="Vedi chiusure sedi" onClick={()=>go('chiusure-sedi')}><ArrowUpRight/></button></div>
  <div className="number">{value===null?'—':amt(value)}</div>
  <div className="line bottom"><span><MapPin/>Tutte le sedi</span><img src="/logo.png" alt="Paradise"/></div></article>
- return <main className={light?'fin light':'fin'}><div className="shell">
- <header><a href="/dashboard" aria-label="Torna alla dashboard"><img src="/logo.png" alt="Paradise Beauty"/></a>
+ return <div className="fin"><div className="shell">
+ <header>
  <nav aria-label="Sezioni della cassa">{nav.map(([id,label,Symbol])=><button key={id} onClick={()=>go(id)} aria-current={panel===id?'page':undefined}><Symbol/>{label}</button>)}</nav>
- <div className="tools"><button onClick={()=>toggle(!light)} aria-label="Cambia tema">{light?<Moon/>:<Sun/>}</button><a className="circle" aria-label="Chiusure da controllare" href={p.pendingHref}><Bell/>{p.pending>0&&<i/>}</a></div></header>
+ </header>
  {panel==='giornata'?<>
  <div className="heading"><h1>Cassa e chiusure</h1><CashDaySelector selectedDay={p.day} today={p.today} yesterday={p.yesterday} filters={p.filters}/></div>
  <div className="overview"><div className="balance">{power('Disponibilità saloni',p.available)}
@@ -62,5 +62,5 @@ export function Dashboard(p:Props){
  {!shop&&<section><h2>Riepilogo per sede</h2>{Array.from(new Set(rows.map(r=>r.location))).map(name=><div className="line tally" key={name}><span>{name}</span><b>{money(rows.filter(r=>r.location===name).reduce((s,r)=>s+r.amount,0)*(out?-1:1))}</b></div>)}
  <button className="jump" onClick={()=>go(both?'chiusure-sedi':'movimenti-cassa')}><Icon/>{both?'Vedi chiusure sedi':'Vedi movimenti'}<ArrowUpRight/></button></section>}
  {actions}</aside></div></div>}
- </div></main>
+ </div></div>
 }

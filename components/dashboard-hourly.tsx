@@ -54,8 +54,8 @@ export function DashboardHourly({ data }: { data: Pick<ManagementDashboardData, 
                 <span className={`mb-1.5 font-semibold ${highlighted ? "text-[#a52d62] dark:text-pink-200" : "text-[var(--muted)]"}`}>{count}</span>
                 <span
                   aria-hidden
-                  className={`w-[58%] max-w-9 rounded-t-md transition-colors duration-150 motion-reduce:transition-none ${highlighted ? "bg-[#d6578c] dark:bg-pink-300" : "bg-[#57344f] dark:bg-[#b9a2c2]"}`}
-                  style={{ height: count ? Math.max(2, 112 * count / peak.count) : 0 }}
+                  className="w-[58%] max-w-9 rounded-full transition-colors duration-150 motion-reduce:transition-none"
+                  style={{ borderRadius: 16, background: highlighted ? "#efa3c8" : "var(--ink)", height: count ? Math.max(2, 112 * count / peak.count) : 0 }}
                 />
                 <span className={`grid h-9 place-items-center ${highlighted ? "font-bold" : "text-[var(--muted)]"}`}>{hour.slice(0, 2)}</span>
               </button>

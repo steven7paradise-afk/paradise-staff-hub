@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowUpRight,
   CalendarDays,
   ChevronRight,
   MapPin,
@@ -98,7 +99,7 @@ export type ManagementDashboardData = {
 function Avatar({ name, photoUrl, size = 44 }: { name: string; photoUrl: string | null; size?: number }) {
   const src = resolveDrivePhotoUrl(photoUrl);
   return (
-    <div
+    <span
       className="relative shrink-0 overflow-hidden rounded-full border border-[#eadde3] bg-[#f8edf2]"
       style={{ width: size, height: size }}
       aria-hidden="true"
@@ -110,7 +111,7 @@ function Avatar({ name, photoUrl, size = 44 }: { name: string; photoUrl: string 
           {name.slice(0, 1).toUpperCase()}
         </span>
       )}
-    </div>
+    </span>
   );
 }
 
@@ -183,6 +184,7 @@ function Metric({ label, value, note, icon: Icon, tone = "pink", active = false,
       data-active={active}
       data-tone={tone}
     >
+      <ArrowUpRight className={styles.corner} size={17} aria-hidden="true"/>
       <span className={styles.metricIcon}><Icon size={24} aria-hidden="true" /></span>
       <span className={styles.metricContent}>
         <span className={styles.metricLabel}>{label}</span>
@@ -284,7 +286,6 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
     <div className={styles.dashboard}>
       <DashboardCommunicationBanner userId={userId} compact>
         <header className={styles.welcome}>
-          <DashboardSilk />
           <div className={styles.intro}>
             <p><CalendarDays size={16} aria-hidden="true" />{data.dateLabel}</p>
             <h1>{greeting}{data.viewerName === "Direzione" ? "" : `, ${data.viewerName.split(" ")[0]}`}</h1>
@@ -297,12 +298,25 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
         </header>
       </DashboardCommunicationBanner>
 
-      <section aria-label="Direzione operativa" className={styles.metrics}>
-        <Metric label="Presenti" value={String(data.presentNow)} note={`${data.clockedToday.length} timbrature oggi`} icon={Users} tone="green" active={personnelView === "PRESENT"} controls="personale-oggi" onClick={() => showPersonnelSection("PRESENT")} />
+      <section aria-label="Direzione operativa" className={styles.overview}>
+        <button type="button" className={styles.team} aria-expanded={personnelView === "PRESENT"}
+          aria-controls="personale-oggi" onClick={() => showPersonnelSection("PRESENT")}>
+          <DashboardSilk />
+          <span className={styles.teamTitle}><Users size={20}/> Presenti ora <ArrowUpRight size={20}/></span>
+          <strong>{data.presentNow}</strong>
+          <span className={styles.faces} aria-hidden="true">
+            {data.clockedToday.filter(person => person.status === "IN" || person.status === "BREAK").slice(0,4)
+              .map(person => <Avatar key={person.id} {...person} size={34}/>)}
+            <span>{personnelView === "PRESENT" ? "Nascondi dettagli" : "Vedi personale"}</span>
+          </span>
+          <img className={styles.signature} src="/logo.png" alt="" />
+        </button>
+        <div className={styles.metrics}>
         <Metric label="Assenti" value={String(data.absentToday.length)} note="mancata timbratura o ritardo da confermare" icon={AlertTriangle} tone="red" active={personnelView === "ABSENT"} controls="personale-oggi" onClick={() => showPersonnelSection("ABSENT")} />
         <Metric label="Ferie" value={String(holidays.length)} note="assenze approvate" icon={Umbrella} tone="gold" active={personnelView === "HOLIDAYS"} controls="assenze-attive" onClick={() => showPersonnelSection("HOLIDAYS")} />
         <Metric label="Malattia" value={String(sickness.length)} note="assenze registrate" icon={HeartPulse} tone="red" active={personnelView === "SICKNESS"} controls="assenze-attive" onClick={() => showPersonnelSection("SICKNESS")} />
         <Metric label="Ritardi" value={String(data.lateStaff.length)} note="entrate dopo l’orario" icon={Clock3} active={personnelView === "LATE"} controls="personale-oggi" onClick={() => showPersonnelSection("LATE")} />
+        </div>
       </section>
 
       {personnelView === "PRESENT" || personnelView === "ABSENT" || personnelView === "LATE" ? (
@@ -419,7 +433,7 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
         {analyticsLoading ? (
           <div className="flex min-h-72 items-center justify-center gap-3 text-sm font-bold text-white/65"><Loader2 className="size-5 animate-spin text-[#f080b7]" /> Preparazione confronto...</div>
         ) : !analytics || !analytics.workers.length ? (
-          <div className="p-8 text-sm text-white/60">Nessuna scheda valida trovata per il salone Buenos Aires.</div>
+          <div className="p-8 text-sm text-white/60">Nessuna scheda valida trovata per il periodo selezionato.</div>
         ) : (
           <div className="grid gap-5 p-5 lg:p-8 xl:grid-cols-[280px_minmax(0,1fr)]">
             <div className="min-w-0 rounded-[24px] border border-white/10 bg-black/10 p-4">
@@ -465,7 +479,7 @@ export function ManagementDashboard({ data, userId }: { data: ManagementDashboar
                       {selectedWorker.months.map((month) => {
                         const max = Math.max(1, ...month.days.map((day) => day.controls));
                         return <div key={month.key} className="grid grid-cols-[120px_repeat(31,44px)] items-center gap-1.5">
-                          <div className="sticky left-0 z-10 self-stretch bg-[#24151d] pr-3 shadow-[12px_0_18px_-14px_rgba(0,0,0,0.95)]">
+                          <div className="sticky left-0 z-10 self-stretch bg-[#181619] pr-3 shadow-[12px_0_18px_-14px_rgba(0,0,0,0.95)]">
                             <div className="flex h-full flex-col justify-center">
                               <p className="truncate text-xs font-black capitalize">{month.label}</p>
                               <p className="mt-1 text-[10px] text-white/45">{month.controls} schede</p>

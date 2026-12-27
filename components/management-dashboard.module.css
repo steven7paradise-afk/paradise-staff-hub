@@ -10,44 +10,42 @@
   gap: 20px;
   padding-bottom: 32px;
   color: var(--ink);
-  background: transparent;
+  --selection:#fcebf4;
+  background:#f4f4f6;
+  padding:22px;
+  border-radius:28px;
+  font-variant-numeric:tabular-nums;
+  container:direction / inline-size;
 }
 
-.welcome {
-  position:relative; isolation:isolate; display:flex; align-items:center;
-  min-height:196px; padding:32px clamp(24px,3vw,48px); overflow:hidden;
-  border-radius:24px; background:#281528; color:white;
-}
-.intro {position:relative; max-width:76%;}
-.intro p {display:flex; align-items:center; flex-wrap:wrap; gap:8px; color:#f6dfea; font-size:14px; font-weight:500;}
-.intro p:first-child {width:fit-content;}
-.intro h1 {font-family:Georgia,"Times New Roman",serif; font-size:clamp(36px,4vw,60px); font-weight:400; letter-spacing:-.043em; line-height:1.05; margin:15px 0 19px; text-wrap:balance; overflow-wrap:anywhere;}
-.refresh {position:absolute; top:22px; right:22px; display:flex; gap:8px; align-items:center; justify-content:center; min-height:44px; min-width:44px; padding:0 16px; border-radius:24px; font-size:13px; font-weight:600; color:white; background:#271325a8; border:1px solid #ffffff69; backdrop-filter:blur(14px);}
-.refresh:hover {background:#281528;}
-.metrics {display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); padding:12px 0; border:1px solid var(--line); background:var(--surface); border-radius:20px; box-shadow:0 6px 24px #42163305;}
-.metric {position:relative; display:flex; gap:14px; padding:8px 6px; justify-content:center; align-items:center; min-width:0; text-align:left; transition:background .18s;}
-.metric + .metric {border-left:1px solid var(--line);}
-.metric:is(:hover,[data-active="true"]) {background:#fcf2f7;}
-.metric[data-active="true"]::after {content:"";position:absolute;bottom:-12px;width:50%;height:3px;background:var(--accent);border-radius:3px;}
-.metricIcon {transition:transform .2s;}
-.metric:hover .metricIcon {transform:translateY(-2px);}
-.metricIcon {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  flex-shrink: 0;
-  place-items: center;
-  border-radius: 14px;
-  background: #fceef5;
-  color: #a14b70;
-}
-.metric[data-tone="green"] .metricIcon, .metricIcon[data-tone="green"] {background: #e9f7f0; color: #21795a;}
-.metric[data-tone="red"] .metricIcon {background: #fcefee; color: #b14f50;}
-.metric[data-tone="gold"] .metricIcon {background: #fbf5e9; color: #947439;}
-.metricContent {display: flex; min-width: 0; flex-direction: column; gap: 8px;}
-.metricLabel {font-size: 14px; line-height: 1.2; font-weight: 600; color: var(--muted); letter-spacing: 0;}
-.metricValue {font-size: 28px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums;}
-.panel {min-width: 0; overflow: hidden; scroll-margin-top: 24px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface);}
+.welcome {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 2px}
+.intro {min-width:0}
+.intro p {display:flex;align-items:center;flex-wrap:wrap;gap:7px;color:var(--muted);font-size:13px;font-weight:550}
+
+.intro h1 {font-size:clamp(28px,3vw,42px);font-weight:700;letter-spacing:-.05em;line-height:1.13;margin:7px 0;overflow-wrap:anywhere}
+.refresh,.planning {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;border-radius:28px;padding:0 17px;font-size:14px;font-weight:650;background:#f6bed9;color:#311725}
+.refresh:hover,.planning:hover {background:#f1abd0}
+.overview,.metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.team {position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;min-height:235px;text-align:left;background:radial-gradient(ellipse 75% 105% at 96% 111%,#ffd1e7 4%,#e096bb 27%,#613850 52%,transparent 84%),#0c0b0d;color:white;border-radius:25px;padding:24px}
+.team > div:first-child {opacity:.48;mask-image:linear-gradient(to right,transparent 33%,black 68%);mix-blend-mode:screen;z-index:-1}
+.teamTitle,.faces {display:flex;align-items:center;font-size:16px;font-weight:600;gap:9px;width:100%}
+.teamTitle svg:last-child {margin-left:auto;background:#ffffff20;border-radius:50%;padding:9px;width:38px;height:38px;transition:transform .18s}
+.team:hover .teamTitle svg:last-child {transform:translate(2px,-2px)}
+.team > strong {font-size:68px;letter-spacing:-.065em;font-weight:650;line-height:1.1}
+.signature {position:absolute;bottom:18px;right:22px;width:85px;filter:brightness(0)}
+.faces {gap:0;min-height:34px;font-size:13px}
+.faces > span[aria-hidden] {border:2px solid #21161c;background:#f8edf2!important}
+.faces > span[aria-hidden] + span[aria-hidden] {margin-left:-9px}
+.faces > span:last-child {margin-left:10px}
+.metric {position:relative;display:flex;align-items:center;gap:14px;text-align:left;border-radius:23px;background:var(--surface);padding:16px;transition:background .16s}
+.metric:is(:hover,[data-active=true]) {background:var(--selection)}
+.metricIcon {display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:var(--selection);color:var(--accent)}
+.metricIcon svg {width:21px}
+.metricContent {display:flex;flex-direction:column;gap:6px}
+.metricLabel {font-size:14px;color:var(--muted);font-weight:600}
+.metricValue {font-size:32px;line-height:1;letter-spacing:-.04em;font-weight:650}
+.corner {position:absolute;right:15px;top:15px;color:var(--muted)}
+.panel {min-width: 0; overflow: hidden; scroll-margin-top: 24px; border:0; border-radius: 24px; background: var(--surface);}
 .panel h2 {font-size: 18px; font-weight: 650; letter-spacing: -.015em; line-height: 1.4;}
 .sectionHeader {padding: 20px 24px; border-bottom: 1px solid var(--line);}
 .staffGrid {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 20px;}
@@ -56,53 +54,42 @@
 .staffCard > div:first-child {width: 100%; align-items: center;}
 .staffEntry {flex: 1;}
 .staffStatus {max-width: 65%; text-align: right;}
-.activityGrid {display: grid; min-width: 0; grid-template-columns: minmax(0, 1.7fr) minmax(320px, .8fr); gap: 20px;}
-.analytics {min-width: 0; overflow: hidden; border: 1px solid #291928; border-radius: 20px; background: #291928; color: #fff;}
+.activityGrid {display: grid; min-width: 0; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 14px;}
+.analytics {min-width: 0; overflow: hidden; border:0; border-radius: 24px; background: #121114; color: #fff;}
 .dashboard :is(button, a):focus-visible {outline: 2px solid var(--accent); outline-offset: 3px;}
 .analytics :is(button, a):focus-visible {outline-color: #f3a0c8;}
 .dashboard ::selection {background: #f4cadd; color: #52223a;}
 
-:global(.dark) .dashboard {--surface: #24252a; --line: #3b3b43; --ink: #f5f5f7; --muted: #b9b9c3; --accent: #f3a0c8; color-scheme: dark;}
-:global(.dark) .metric:is(:hover,[data-active="true"]) {background: #382b34;}
-:global(.dark) .refresh:hover {background: #303037;}
-:global(.dark) .metricIcon {background: #44303c; color: #f3a0c8;}
-:global(.dark) .metric[data-tone="green"] .metricIcon, :global(.dark) .metricIcon[data-tone="green"] {background: #243d34; color: #8de1b5;}
-:global(.dark) .metric[data-tone="red"] .metricIcon {background: #432d31; color: #ffb1ae;}
-:global(.dark) .metric[data-tone="gold"] .metricIcon {background: #403827; color: #e3c083;}
+:global(.dark) .dashboard {--surface:#161517;--line:#343136;--ink:#faf8fa;--muted:#c0bbc1;--selection:#392532;--accent:#f6bed9;background:#080808;color-scheme:dark}
+.panel h2,.inbox :is(button,a) > strong {color:var(--ink)}
+.inbox :is(button,a):not(.planning) {min-height:78px}
+.inbox :is(button,a):not(.planning) > span:first-child {background:var(--selection);color:var(--accent)}
+.inbox :is(button,a):hover > svg:last-child {transform:translateX(3px)}
+.analytics h2 {font-size:28px;font-weight:650;letter-spacing:-.04em}
+@container direction (max-width:980px){
+  .staffGrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .metric {gap:9px;padding:12px}
+  .corner {display:none}
+  .metricIcon {height:35px;width:35px}
+}
+@container direction (max-width:810px){
+  .overview,.activityGrid {grid-template-columns:minmax(0,1fr)}
+  .metrics {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .metric {flex-direction:column;text-align:center;padding:12px 3px;border-radius:18px}
+  .metricValue {font-size:24px}
+  .metricLabel {font-size:12px}
+  .team {min-height:206px;padding:19px}
+  .intro p {font-size:12px;gap:4px}
+  .refresh {padding:0}
+  .refresh span {display:none}
+  .staffGrid {grid-template-columns:minmax(0,1fr);padding:14px}
+}
+@container direction (max-width:425px){
+  .signature {display:none}
+  .metricLabel {font-size:11px}
+  .metrics {gap:5px}
+}
+@media(max-width:660px){.dashboard{padding:10px;gap:12px;border-radius:20px}}
+@media(prefers-reduced-motion:reduce){.dashboard *{transition:none!important;animation:none!important}}
 
-
-.planning {display:flex; align-items:center; gap:6px; min-height:44px; font-size:14px; color:var(--accent); font-weight:600;}
-.planning:hover {text-decoration:underline;}
-.inbox :is(button,a):not(.planning) {min-height:84px;}
-.inbox :is(button,a) > svg:last-child {color:var(--muted);transition:transform .2s;}
-.inbox :is(button,a):hover > svg:last-child {transform:translateX(3px);}
-.inbox :is(button,a) > strong {color:var(--ink); font-size:20px;}
-.analytics h2 {font-family:Georgia,serif; font-weight:400; font-size:32px; letter-spacing:-.025em;}
-@media (max-width:1199px) {
-  .metric {gap:9px;}
-  .metricIcon {width:38px; height:38px; border-radius:12px;}
-  .staffGrid {grid-template-columns:repeat(2,minmax(0,1fr));}
-}
-@media (max-width:970px) {
-  .activityGrid {grid-template-columns:minmax(0,1fr);}
-  .metric {flex-direction:column; text-align:center;}
-  .metricContent {gap:5px;}
-  .inbox :is(button,a):not(.planning) {min-height:64px;}
-}
-@media (max-width:660px) {
-  .dashboard {gap:14px;}
-  .welcome {min-height:180px;padding:24px 18px;}
-  .intro {max-width:100%;text-shadow:0 1px 5px #281528;}
-  .intro h1 {font-size:clamp(30px,8vw,40px);max-width:83%;}
-  .intro p {font-size:12px;gap:5px;}
-  .intro p:first-child {max-width:80%;}
-  .refresh {top:12px;right:12px;padding:0;}
-  .refresh span {display:none;}
-  .metric {padding:2px 0;gap:7px;}
-  .metricIcon {width:30px;height:30px;border-radius:10px;}
-  .metricIcon svg {width:18px;}
-  .metricLabel {font-size:clamp(10px,2.7vw,13px);}
-  .metricValue {font-size:23px;}
-  .staffGrid {grid-template-columns:minmax(0,1fr);padding:16px;}
-}
-@media (prefers-reduced-motion: reduce) {.dashboard * {scroll-behavior:auto !important;transition:none !important;animation:none !important;}}
+:global(.dark) .staffGrid .staffCard p {color:var(--ink)}

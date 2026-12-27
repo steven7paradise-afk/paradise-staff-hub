@@ -1,3 +1,4 @@
+import { AppShell } from "@/components/app-shell";
 import {CashFilters} from "@/components/finance/filters"
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -260,7 +261,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
 
   if(searchParams.weekly==="1" && accessUser && ["ZERO","SUPER_ADMIN","ADMIN","RESPONSABILE"].includes(accessUser.role)){
     const data=await weeklyData(accessUser.role==="RESPONSABILE"?session.user.sedeId||"none":null)
-    return <Weekly {...data} weekKey={weekKey} back={`/cash?${cashQueryBase}`}/>
+    return <AppShell role={role} title="Chiusure settimanali" hideHeader><Weekly {...data} weekKey={weekKey} back={`/cash?${cashQueryBase}`}/></AppShell>
   }
   const [locations, cashClosingRows, vaultWithdrawalRows, monthClose, selectedDayLogs, users, allWeekCloses, scheduleEntries, allMonthCloses] = await Promise.all([
     prisma.location.findMany({
@@ -778,7 +779,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
   const monthlyClosingsHref = movementHref("closings");
   const discrepancyHref = movementHref("discrepancies");
 
-  return <Dashboard key={cashQueryBase} day={selectedDayKey} month={selectedMonth} today={todayKey} yesterday={yesterdayKey}
+  return <AppShell role={role} title="Cassa e chiusure" hideHeader><Dashboard key={cashQueryBase} day={selectedDayKey} month={selectedMonth} today={todayKey} yesterday={yesterdayKey}
     previous={monthKey(prevMonth)} next={monthKey(nextMonth)} monthLabel={monthLabel} days={monthDays} filters={filters}
     pending={pending.length} pendingHref={movementHref("pending")} available={netCash} income={totalWithdrawn} spent={totalVaultOut}
     shopify={shopifyRevenue.available?shopifyCashExpected:null}
@@ -1152,5 +1153,5 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
           </details>
           )}
         </section>,
-    }}/>
+    }}/></AppShell>
 }

@@ -1,3 +1,4 @@
+import { StaffHeader } from "./staff-header";
 import { accessFor } from "@/lib/mcp/permissions";
 import type { Prisma } from "@prisma/client";
 import { getRenderSession } from "@/lib/auth";
@@ -523,6 +524,13 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
       </aside>
   );
  
+  const desktopControls = <TopControls
+            unread={unreadNotifications}
+            name={displayUser?.name ?? session?.user?.name ?? "Paradise"}
+            photoUrl={displayUser?.photo_url ? resolveDrivePhotoUrl(displayUser.photo_url) : null}
+            userId={isPcCassa ? "PC_CASSA" : session?.user?.id || ""}
+            profileHref={isPcCassa ? pcProfileChooserHref : "/profile"}
+          />;
   const main = (
       <main className={cn(
         "app-liquid-canvas relative w-full min-w-0 max-w-full overflow-x-hidden bg-transparent",
@@ -532,13 +540,9 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
         currentRole === "DIPENDENTE" && (hideMobileHeader ? "pb-0 xl:pb-8" : "pb-28 xl:pb-8")
       )}>
         {!isFormerEmployee && !hideDesktopControls ? <div className={cn("hidden justify-end xl:flex", edgeToEdgeMain ? "absolute right-6 top-6 z-30" : "mb-5")}>
-          <TopControls
-            unread={unreadNotifications}
-            name={displayUser?.name ?? session?.user?.name ?? "Paradise"}
-            photoUrl={displayUser?.photo_url ? resolveDrivePhotoUrl(displayUser.photo_url) : null}
-            userId={isPcCassa ? "PC_CASSA" : session?.user?.id || ""}
-            profileHref={isPcCassa ? pcProfileChooserHref : "/profile"}
-          />
+          {edgeToEdgeMain || isPcCassa ? desktopControls : <StaffHeader items={sidebarItems}>
+            {desktopControls}
+          </StaffHeader>}
         </div> : null}
         <div className="sr-only">
           <h1>{title}</h1>

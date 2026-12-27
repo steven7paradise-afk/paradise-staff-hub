@@ -3,6 +3,7 @@
 import {sumRecorded} from "@/lib/cash-week"
 import {monthlyReport} from './finance/report'
 import {Download} from 'lucide-react'
+import {ShopifyNet} from "@/components/shopify-net";
 import type { CashGap } from "@/lib/cash-gaps";
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useState } from "react";
@@ -164,7 +165,7 @@ export function CashActions({
     };
   }, [manualOpen, monthCloseModalOpen, open]);
 
-  const suggested = gaps?.rows.find(row => row.date === manualDate && row.locationId === manualLocationId);
+
   const alreadyClosed = allClosings.some(row => row.user_location_id === manualLocationId && row.answers?.cash_date === manualDate);
   const formatCents = (cents: number) => (cents / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" });
   function openManual(gap?: CashGap) {
@@ -755,17 +756,11 @@ export function CashActions({
                   <span className={modalLabelClass}>Fondo cassa (€)</span>
                   <input required min="0" value={manualFund} onChange={(event) => setManualFund(event.target.value)} type="number" inputMode="decimal" step="0.01" placeholder="50.00" className={fieldClass} />
                 </label>
+              <ShopifyNet key={manualLocationId+":"+manualDate} date={manualDate} today={today} locationId={manualLocationId} closed={alreadyClosed} amount={manualWithdrawn} onUse={setManualWithdrawn}/>
               <label className="block sm:col-span-2">
                 <span className={modalLabelClass}>Nota amministrativa</span>
                 <textarea value={manualNotes} onChange={(event) => setManualNotes(event.target.value)} rows={3} placeholder="Aggiungi una nota sulla chiusura…" className={textAreaClass} />
               </label>
-              {suggested && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#FAF7F9] p-3 text-sm sm:col-span-2">
-                  <span>Netto Shopify atteso <strong>{formatCents(suggested.cents)}</strong></span>
-                  <button type="button" className="min-h-11 font-bold underline" onClick={() => setManualWithdrawn((suggested.cents / 100).toFixed(2))}>Usa importo Shopify</button>
-                  {manualWithdrawn && <p className="w-full">Differenza dichiarata <strong>{formatCents(Math.round(Number(manualWithdrawn) * 100) - suggested.cents)}</strong></p>}
-                </div>
-              )}
               {alreadyClosed && <p role="alert" className="sm:col-span-2">Chiusura già presente. Per correggerla usa “Modifica importo”.</p>}
               {manualError ? <p className="border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700 sm:col-span-2">{manualError}</p> : null}
               </div>

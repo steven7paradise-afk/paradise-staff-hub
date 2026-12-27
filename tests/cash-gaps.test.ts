@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { missingCashClosings } from "../lib/cash-gaps";
+import { missingCashClosings, shopifyCashForDay } from "../lib/cash-gaps";
 
 const sites = [{ id: "salon", name: "Salone Repubblica" }, { id: "office", name: "Ufficio Paradise" }];
 function payment(day: string, amount: number) {
@@ -31,4 +31,14 @@ test("Date di Roma, storni completi e indisponibilità Shopify", () => {
   assert.equal(missingCashClosings(source,sites,[],"2026-12-22").rows[0].date,"2026-12-21");
   assert.deepEqual(missingCashClosings({...source,refunds:[row]},sites,[],"2026-12-22").rows,[]);
   assert.equal(missingCashClosings({...source,available:false},sites,[],"2026-12-22").incomplete,true);
+});
+
+test("Netto manuale per giorno e sede, zero verificato e dati mancanti", () => {
+  const day = "2026-12-27";
+  const source = {available:true,payments:[payment(day,125.45)],refunds:[payment(day,25.45)]};
+  assert.equal(shopifyCashForDay(source,sites,"salon",day),10000);
+  assert.equal(shopifyCashForDay(source,sites,"office",day),null);
+  assert.equal(shopifyCashForDay(source,sites,"salon","2026-12-26"),null);
+  assert.equal(shopifyCashForDay({...source,refunds:source.payments},sites,"salon",day),0);
+  assert.equal(shopifyCashForDay({...source,available:false},sites,"salon",day),null);
 });

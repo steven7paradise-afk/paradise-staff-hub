@@ -1,14 +1,14 @@
 .frame {
-  --direction-surface: #28151e;
-  --direction-ink: #fff7fa;
-  --direction-muted: #d5bbc8;
-  --direction-line: #5c394b;
-  --direction-hover: #381e2a;
+  --direction-surface: #101012;
+  --direction-ink: #faf9fa;
+  --direction-muted: #c3bdc3;
+  --direction-line: #343236;
+  --direction-hover: #222124;
   --direction-focus: #f5b7d1;
-  --direction-active: #653148;
+  --direction-active: #f6bed9;
   --sidebar-active-bg: var(--direction-active);
-  --sidebar-active-text: var(--direction-ink);
-  --sidebar-active-icon: #f8bbd4;
+  --sidebar-active-text: #321527;
+  --sidebar-active-icon: #753353;
 }
 
 .whiteLogo {
@@ -20,7 +20,7 @@
 }
 
 .mobileMonogram {
-  background: #fff7fa;
+  background: #faf9fa;
   border-radius: 10px;
   padding: 6px;
 }
@@ -28,9 +28,9 @@
 @media (min-width: 1280px) {
   .frame:global(.app-liquid-sidebar) {
     --direction-duration: 180ms;
-    background: var(--direction-surface) !important;
+    background: radial-gradient(ellipse 195px 135px at 100% 0%, #633d54, transparent), var(--direction-surface) !important;
     border: 1px solid var(--direction-line) !important;
-    border-radius: 18px !important;
+    border-radius: 24px !important;
     color: var(--direction-ink);
     width: 252px;
     inset: 8px auto 8px 8px;
@@ -39,7 +39,7 @@
   }
 
   :global(.dark) .frame:global(.app-liquid-sidebar) {
-    background: var(--direction-surface) !important;
+    background: radial-gradient(ellipse 195px 135px at 100% 0%, #633d54, transparent), var(--direction-surface) !important;
     border-color: var(--direction-line) !important;
   }
 
@@ -56,7 +56,7 @@
     width: 44px;
     height: 44px;
     border: 1px solid var(--direction-line);
-    border-radius: 12px;
+    border-radius: 18px;
     background: var(--direction-hover);
     color: var(--direction-muted);
   }
@@ -110,12 +110,12 @@
 
   .frame .search input {
     border-color: var(--direction-line) !important;
-    background: #381e2a !important;
+    background: #222124 !important;
     color: var(--direction-ink) !important;
     font-weight: 600;
     font-size: 13px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: 18px;
     padding-right: 38px;
   }
 
@@ -146,8 +146,8 @@
 
   .frame .areas :global(.sidebar-area-button:hover),
   .frame .areas :global(.sidebar-area-button[aria-pressed="true"]) {
-    background: #4a2938;
-    color: var(--direction-ink);
+    background: var(--direction-active);
+    color: var(--sidebar-active-text);
     box-shadow: none;
   }
 
@@ -179,7 +179,7 @@
     min-height: 44px;
     gap: 10px;
     padding: 5px 9px;
-    border-radius: 11px;
+    border-radius: 16px;
     font-size: 13px;
     font-weight: 590;
     letter-spacing: 0;
@@ -300,7 +300,7 @@
   }
 
   .frame :global(.sidebar-profile-identity) > span:first-child {
-    background: #4a2938;
+    background: #393039;
     border-color: var(--direction-line);
   }
 
@@ -375,7 +375,7 @@
     height: 40px;
     padding: 6px;
     border-radius: 10px;
-    background: #fff7fa;
+    background: #faf9fa;
   }
 
   .monogram {
