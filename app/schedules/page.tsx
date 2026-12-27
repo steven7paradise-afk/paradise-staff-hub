@@ -4,12 +4,12 @@ import { auth } from "@/lib/auth";
 import { canEditPlanning, canViewPlanning, normalizePlanningAccess, PLANNING_ACCESS_KEY } from "@/lib/planning-access";
 import { prisma } from "@/lib/prisma";
 import { canAccessForUser, canEditForUser, type Role } from "@/lib/roles";
-import { employeeScheduleWindow } from "@/lib/schedule-visibility";
+import { planningMonthWindow } from "@/lib/schedule-visibility";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
-export default async function SchedulesPage() {
+export default async function SchedulesPage({ searchParams }: { searchParams: Promise<{ month?: string; location?: string }> }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
   const role = session.user.role as Role;
@@ -25,7 +25,12 @@ export default async function SchedulesPage() {
 
   const userCanEditPlanning = canEditPlanning(role) || (accessUser ? await canEditForUser(prisma, "/schedules", accessUser) : false);
   const isEmployee = role === "DIPENDENTE";
-  const employeeWindow = isEmployee ? employeeScheduleWindow(new Date(), planningAccess.nextMonthVisible) : null;
+  const params = await searchParams;
+  const planning = planningMonthWindow(
+    typeof params.month === "string" ? params.month : undefined,
+    new Date(),
+    isEmployee ? planningAccess.nextMonthVisible : undefined,
+  );
   const [employees, locations, categories, entries, workerOverrides, workersOrderSetting] = await Promise.all([
     prisma.user.findMany({
       where: {
@@ -59,12 +64,7 @@ export default async function SchedulesPage() {
     }),
     prisma.scheduleEntry.findMany({
       where: {
-        date: employeeWindow
-          ? { gte: employeeWindow.start, lt: employeeWindow.end }
-          : {
-              gte: new Date("2026-01-01T00:00:00.000Z"),
-              lt: new Date("2027-01-01T00:00:00.000Z"),
-            },
+        date: { gte: planning.start, lt: planning.end },
       },
     }),
     prisma.scheduleWorkerOverride.findMany(),
@@ -115,9 +115,11 @@ export default async function SchedulesPage() {
         }))}
         canManageCategories={userCanEditPlanning}
         canEditPlanning={userCanEditPlanning}
-        initialMonth={employeeWindow?.months[0]?.month}
-        initialYear={employeeWindow?.months[0]?.year}
-        allowedMonths={employeeWindow?.months}
+        key={planning.start.toISOString()}
+        initialMonth={planning.month}
+        initialYear={planning.year}
+        initialLocation={locations.find((location) => location.id === params.location)?.id}
+        allowedMonths={planning.allowedMonths}
       />
     </AppShell>
   );

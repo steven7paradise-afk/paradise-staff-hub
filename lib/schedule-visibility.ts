@@ -57,3 +57,26 @@ export function employeeScheduleWindow(referenceDate = new Date(), includeNextMo
     end: new Date(Date.UTC(last.year, last.month + 1, 1)),
   };
 }
+
+export function schedulePeriod({ year, month }: VisibleScheduleMonth, offset = 0) {
+  const date = new Date(Date.UTC(year, month + offset, 1));
+  return date.toISOString().slice(0, 7);
+}
+
+export function planningMonthWindow(period: string | undefined, referenceDate: Date, employeeNextMonth?: boolean) {
+  const current = romeDateParts(referenceDate);
+  const allowedMonths = employeeNextMonth === undefined
+    ? undefined
+    : visibleScheduleMonthsForEmployee(referenceDate, employeeNextMonth);
+  const requested = period && /^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(period)
+    ? { year: Number(period.slice(0, 4)), month: Number(period.slice(5)) - 1 }
+    : current;
+  const { month, year } = allowedMonths
+    ? allowedMonths.find((item) => item.year === requested.year && item.month === requested.month) ?? current
+    : requested;
+  return {
+    month, year, allowedMonths,
+    start: new Date(Date.UTC(year, month, 1)),
+    end: new Date(Date.UTC(year, month + 1, 1)),
+  };
+}

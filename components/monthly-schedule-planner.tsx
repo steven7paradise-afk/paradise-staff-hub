@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   CalendarDays,
   CheckCircle2,
@@ -23,6 +23,8 @@ import {
   WandSparkles,
   X,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { schedulePeriod } from "@/lib/schedule-visibility";
 import { Button, Field } from "@/components/ui";
 
 type ScheduleCategory = {
@@ -225,8 +227,9 @@ export function MonthlySchedulePlanner({
   canManageCategories,
   canEditPlanning,
   initialWorkersOrder = [],
-  initialMonth,
-  initialYear,
+  initialLocation,
+  initialMonth: month,
+  initialYear: year,
   allowedMonths,
 }: {
   employees: ScheduleWorker[];
@@ -237,16 +240,15 @@ export function MonthlySchedulePlanner({
   canManageCategories: boolean;
   canEditPlanning: boolean;
   initialWorkersOrder?: string[];
-  initialMonth?: number;
-  initialYear?: number;
+  initialLocation?: string;
+  initialMonth: number;
+  initialYear: number;
   allowedMonths?: AllowedScheduleMonth[];
 }) {
   const today = new Date();
-  const initialLocationId = locations[0]?.id ?? "";
-  const initialPlannerMonth = initialMonth ?? today.getMonth();
-  const initialPlannerYear = initialYear ?? today.getFullYear();
-  const [year, setYear] = useState(initialPlannerYear);
-  const [month, setMonth] = useState(initialPlannerMonth);
+  const router = useRouter();
+  const [loadingMonth, startTransition] = useTransition();
+  const initialLocationId = initialLocation ?? locations[0]?.id ?? "";
   const [selectedLocationId, setSelectedLocationId] = useState(initialLocationId);
   const [secondPrintLocationId, setSecondPrintLocationId] = useState("");
   const tableRef = useRef<HTMLDivElement>(null);
@@ -266,8 +268,8 @@ export function MonthlySchedulePlanner({
   const [assignments, setAssignments] = useState<AssignmentMap>(() =>
     createAssignmentsFromEntries(
       scheduleEntries,
-      initialPlannerYear,
-      initialPlannerMonth,
+      year,
+      month,
       employees.filter((employee) => employee.active && !["ZERO", "SUPER_ADMIN"].includes(employee.role)).map((employee) => employee.id),
       initialLocationId,
       savedExtraWorkers.filter((item) => item.locationId === initialLocationId).map((item) => item.userId),
@@ -288,7 +290,7 @@ export function MonthlySchedulePlanner({
   const dragMovedRef = useRef(false);
   const suppressCellClickRef = useRef(false);
   const [selectedDay, setSelectedDay] = useState(
-    today.getFullYear() === initialPlannerYear && today.getMonth() === initialPlannerMonth ? today.getDate() : 1,
+    today.getFullYear() === year && today.getMonth() === month ? today.getDate() : 1,
   );
 
   const saveWorkersOrder = async (newOrder: string[]) => {
@@ -379,8 +381,8 @@ export function MonthlySchedulePlanner({
     [activeWorkers, employees, selectedLocationId],
   );
 
-  const hasMonthRestriction = Boolean(allowedMonths?.length);
-  const editingEnabled = canEditPlanning && editMode;
+
+  const editingEnabled = canEditPlanning && editMode && !loadingMonth;
 
   function setPlanningEditMode(enabled: boolean) {
     setEditMode(enabled);
@@ -392,20 +394,19 @@ export function MonthlySchedulePlanner({
     else setPlannerMessage("Modifica attiva: puoi trascinare, cambiare o eliminare i turni.");
   }
 
-  function isAllowedMonth(nextMonth: number, nextYear: number) {
-    return !hasMonthRestriction || allowedMonths?.some((item) => item.month === nextMonth && item.year === nextYear);
-  }
+  const period = schedulePeriod({ month, year });
+  const periods = allowedMonths ?? [year - 1, year, year + 1]
+    .filter((y) => y >= 1900 && y <= 2099)
+    .flatMap((y) => monthNames.map((_, m) => ({ year: y, month: m })));
+  const previous = schedulePeriod({ month, year }, -1);
+  const next = schedulePeriod({ month, year }, 1);
+  const canNavigate = (value: string) => periods.some((item) => schedulePeriod(item) === value);
+  const busy = loadingMonth || selectionSaving || Object.values(cellSaveStates).includes("saving");
 
-  function setScheduleMonth(nextMonth: number, nextYear = year) {
-    if (!isAllowedMonth(nextMonth, nextYear)) {
-      setPlannerMessage("Questo mese non e ancora visibile per i collaboratori.");
-      return;
-    }
-    setMonth(nextMonth);
-    setYear(nextYear);
-    setDragSelection(new Set());
-    const workerIds = employees.filter((employee) => employee.active && !["ZERO", "SUPER_ADMIN"].includes(employee.role)).map((worker) => worker.id);
-    setAssignments(createAssignmentsFromEntries(scheduleEntries, nextYear, nextMonth, workerIds, selectedLocationId, selectedExtraWorkerIds));
+  function setScheduleMonth(value: string) {
+    if (busy || !canNavigate(value)) return;
+    const params = new URLSearchParams({ month: value, location: selectedLocationId });
+    startTransition(() => router.push(`/schedules?${params}`, { scroll: false }));
   }
 
   function setScheduleLocation(locationId: string) {
@@ -1003,16 +1004,6 @@ export function MonthlySchedulePlanner({
     setPlannerMessage(editingCategoryId ? "Categoria aggiornata." : "Nuova categoria salvata.");
   }
 
-  function setScheduleYear(nextYear: number) {
-    if (!isAllowedMonth(month, nextYear)) {
-      setPlannerMessage("Questo anno non e ancora visibile per i collaboratori.");
-      return;
-    }
-    setYear(nextYear);
-    const workerIds = employees.filter((employee) => employee.active && !["ZERO", "SUPER_ADMIN"].includes(employee.role)).map((worker) => worker.id);
-    setAssignments(createAssignmentsFromEntries(scheduleEntries, nextYear, month, workerIds, selectedLocationId, selectedExtraWorkerIds));
-  }
-
   async function applyBulkAssignment() {
     if (!editingEnabled) return;
     if (!activeCategoryId || !activeCategory) {
@@ -1399,37 +1390,33 @@ export function MonthlySchedulePlanner({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 border-t border-black/5 px-4 py-5 sm:px-6 lg:grid-cols-[1.2fr_1fr_140px_auto] lg:items-end dark:border-white/10">
+        <div className="grid grid-cols-2 gap-3 border-t border-black/5 px-4 py-5 sm:px-6 lg:grid-cols-[1fr_minmax(310px,1.3fr)_auto] lg:items-end dark:border-white/10">
           <label className="col-span-2 space-y-2 lg:col-span-1">
             <span className="text-xs font-bold text-black/55 dark:text-white/55">Salone</span>
-            <select className={controlClass} value={selectedLocationId} onChange={(event) => setScheduleLocation(event.target.value)}>
+            <select className={controlClass} disabled={loadingMonth} value={selectedLocationId} onChange={(event) => setScheduleLocation(event.target.value)}>
               {activeLocations.length === 0 ? <option value="">Nessun salone attivo</option> : null}
               {activeLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
             </select>
           </label>
-          <label className="space-y-2">
-            <span className="text-xs font-bold text-black/55 dark:text-white/55">Mese</span>
-            <select
-              className={controlClass}
-              value={hasMonthRestriction ? `${month}-${year}` : String(month)}
-              onChange={(event) => {
-                if (hasMonthRestriction) {
-                  const [nextMonth, nextYear] = event.target.value.split("-").map(Number);
-                  setScheduleMonth(nextMonth, nextYear);
-                  return;
-                }
-                setScheduleMonth(Number(event.target.value));
-              }}
-            >
-              {hasMonthRestriction
-                ? allowedMonths?.map((item) => <option key={`${item.year}-${item.month}`} value={`${item.month}-${item.year}`}>{monthNames[item.month]} {item.year}</option>)
-                : monthNames.map((name, index) => <option key={name} value={index}>{name}</option>)}
-            </select>
-          </label>
-          <label className="space-y-2">
-            <span className="text-xs font-bold text-black/55 dark:text-white/55">Anno</span>
-            <Field value={year} onChange={(event) => setScheduleYear(Number(event.target.value))} type="number" disabled={hasMonthRestriction} />
-          </label>
+          <div className="col-span-2 space-y-2 lg:col-span-1">
+            <label htmlFor="planning-period" className="block text-xs font-bold text-black/55 dark:text-white/55">
+              {loadingMonth ? "Caricamento turni…" : "Mese e anno"}
+            </label>
+            <div className="flex items-center gap-2">
+              <button type="button" aria-label="Mese precedente" disabled={busy || !canNavigate(previous)}
+                className="grid size-12 shrink-0 place-items-center rounded-2xl border border-black/10 hover:bg-pink-50 disabled:opacity-30 dark:border-white/10 dark:hover:bg-white/10"
+                onClick={() => setScheduleMonth(previous)}><ChevronLeft className="size-5" /></button>
+              <select id="planning-period" className={controlClass + " min-w-0"} value={period} disabled={busy}
+                onChange={(event) => setScheduleMonth(event.target.value)}>
+                {periods.map((item) => (
+                  <option key={schedulePeriod(item)} value={schedulePeriod(item)}>{monthNames[item.month]} {item.year}</option>
+                ))}
+              </select>
+              <button type="button" aria-label="Mese successivo" disabled={busy || !canNavigate(next)}
+                className="grid size-12 shrink-0 place-items-center rounded-2xl border border-black/10 hover:bg-pink-50 disabled:opacity-30 dark:border-white/10 dark:hover:bg-white/10"
+                onClick={() => setScheduleMonth(next)}><ChevronRight className="size-5" /></button>
+            </div>
+          </div>
           <Button className="col-span-2 w-full lg:col-span-1 lg:w-auto" onClick={downloadPdf} disabled={exporting || !selectedLocationId}>
             <Download className="size-4" />
             {exporting ? "Creazione..." : "Scarica PDF"}
