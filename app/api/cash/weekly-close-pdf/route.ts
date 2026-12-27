@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { canAccessForUser } from "@/lib/roles";
+import { weeklyScope, canUseWeekLocation } from "@/lib/cash-week-access";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { uploadCashClosingPdfToGoogleDrive } from "@/lib/google-drive";
@@ -28,6 +30,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Dati PDF mancanti." }, { status: 400 });
   }
 
+  const user = await prisma.user.findUnique({ where: { id: session.user.id },
+    select: { id: true, active: true, role: true, sede_id: true, mansione: true } });
+  const scope = user?.active && await canAccessForUser(prisma, "/cash", user) ? await weeklyScope(user) : null;
+  if (!scope || !canUseWeekLocation(scope, locationId, false)) {
+    return NextResponse.json({ error: "Non autorizzato" }, { status: 403 });
+  }
   const base64 = pdfBase64.includes(",") ? pdfBase64.split(",").at(-1) || "" : pdfBase64;
   const buffer = Buffer.from(base64, "base64");
   if (!buffer.length) {

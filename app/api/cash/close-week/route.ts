@@ -1,3 +1,4 @@
+import {weeklyScope,canUseWeekLocation} from '@/lib/cash-week-access'
 import {auth} from '@/lib/auth'
 import {prisma} from '@/lib/prisma'
 import {periodBounds} from '@/lib/cash-week'
@@ -6,12 +7,13 @@ import {canAccessForUser} from '@/lib/roles'
 import {Prisma} from '@prisma/client'
 
 const error=(message:string,status=400)=>Response.json({error:message},{status})
-async function actor(locationId:string){
+async function actor(locationId:string,readOnly=false){
  const session=await auth()
  if(!session?.user?.id)return null
  const u=await prisma.user.findUnique({where:{id:session.user.id},select:{id:true,name:true,role:true,active:true,sede_id:true,mansione:true,access_list:true}})
- if(!u?.active||!['ZERO','SUPER_ADMIN','ADMIN','RESPONSABILE'].includes(u.role)||u.role==='RESPONSABILE'&&locationId!==u.sede_id||!await canAccessForUser(prisma,'/cash',u))return null
- return u
+ if(!u?.active||!await canAccessForUser(prisma,'/cash',u))return null
+ const scope = await weeklyScope(u)
+ return scope && canUseWeekLocation(scope,locationId,readOnly) ? u : null
 }
 function attachments(raw:unknown){
  if(!Array.isArray(raw)||raw.length>12||JSON.stringify(raw).length>21000000)return null
@@ -20,7 +22,8 @@ function attachments(raw:unknown){
 export async function GET(req:Request){
  const key=new URL(req.url).searchParams.get('key')||''
  const [id,period]=key.split('/')
- if(!/^[a-zA-Z0-9_-]+$/.test(id)||!periodBounds(period)||!await actor(id))return error('Non autorizzato',403)
+ if(!/^[a-zA-Z0-9_-]+$/.test(id)||!periodBounds(period)||key!==id+'/'+period||!await actor(id,true))return error('Non autorizzato',403)
+ if(!await prisma.setting.findUnique({where:{key:'cash_week_close:'+id+':'+period},select:{id:true}}))return error('Chiusura non trovata',404)
  const rows=await prisma.setting.findMany({where:{key:{startsWith:'cash_week_note:'+id+'/'+period+'/'}}})
  return Response.json(rows.map(r=>r.value),{headers:{'Cache-Control':'private, no-store'}})
 }

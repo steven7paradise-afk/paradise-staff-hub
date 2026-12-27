@@ -25,7 +25,7 @@ function FileLink({file}:{file:File}){
  useEffect(()=>{const u=URL.createObjectURL(file);set(u);return()=>URL.revokeObjectURL(u)},[file])
  return <div className="uploadLine">{file.type.startsWith('image/')?<img src={url} alt="Ricevuta"/>:<Paperclip/>}<a href={url} target="_blank" rel="noopener">{file.name}</a><a href={url} download={file.name} aria-label={'Scarica '+file.name}><Download/></a></div>
 }
-export function Documents({period}:{period:string}){
+export function Documents({period,readOnly=false}:{period:string,readOnly?:boolean}){
  const [items,setItems]=useState<any[]>([]),[note,setNote]=useState(''),[files,setFiles]=useState<File[]>([]),[msg,status]=useState(''),[busy,wait]=useState(false)
  useEffect(()=>{let active=true;storage(period).then(rows=>{if(active)setItems(rows)}).catch(()=>status('Archivio non disponibile.'));return()=>{active=false}},[period])
  async function save(){
@@ -35,9 +35,9 @@ export function Documents({period}:{period:string}){
  catch{status('Salvataggio non riuscito. Riprova.')}finally{wait(false)}
  }
  return <section className="documents"><h2>Note e ricevute</h2>
- <textarea disabled={busy} aria-label="Nota sulla chiusura" placeholder="Scrivi una nota per questa settimana…" rows={2} value={note} onChange={e=>{setNote(e.target.value);status('')}}/>
- <Picker {...{files,setFiles,status,busy,save,note}}/>
- <p role="status">{msg||'Gli importi restano invariati.'}</p>
+ {!readOnly&&<><textarea disabled={busy} aria-label="Nota sulla chiusura" placeholder="Scrivi una nota per questa settimana…" rows={2} value={note} onChange={e=>{setNote(e.target.value);status('')}}/>
+ <Picker {...{files,setFiles,status,busy,save,note}}/></>}
+ <p role="status">{msg||(readOnly?'Sola lettura':'Gli importi restano invariati.')}</p>
  {items.map((item,i)=><article key={item.date}><small>{item.author} · {new Date(item.date).toLocaleString('it-IT')}</small><div>{item.note}</div>{item.files.map((file:File,j:number)=><FileLink key={j} file={file}/>)}</article>)}</section>
 }
 export function Picker({files,setFiles,status,busy,note='',save=null}:any){

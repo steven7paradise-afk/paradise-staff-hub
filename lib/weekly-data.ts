@@ -18,7 +18,7 @@ export async function entries(db:Prisma.TransactionClient,locationId:string|null
  })
  return {closings,vault:costs.map(v=>({...row(v),reason:v.reason}))}
 }
-export async function weeklyData(id:string|null){
+export async function weeklyData(id:string|null,writeLocation:string|null=id){
  const [locations,records,settings]=await Promise.all([
  prisma.location.findMany({where:{id:id||undefined},select:{id:true,name:true,active:true},orderBy:{name:'asc'}}),
  entries(prisma,id),
@@ -29,5 +29,11 @@ export async function weeklyData(id:string|null){
  if(!periodBounds(weekKey)||!value||typeof value!=='object'||Array.isArray(value))return []
  return [{...value,locationId,weekKey}]
  })
- return {locations,saved,...records}
+ // Extra locations are for archive consultation only. Do not send open days
+ // or withdrawals outside the saved periods to a delegated reader.
+ const periods = saved.map(row => ({id:row.locationId,...periodBounds(row.weekKey)!}))
+ const visible = (row:{user_location_id:string,date:string}) =>
+   writeLocation === null || row.user_location_id === writeLocation ||
+   periods.some(p => p.id === row.user_location_id && p.a <= row.date && row.date <= p.b)
+ return {locations,saved,writeLocation,closings:records.closings.filter(visible),vault:records.vault.filter(visible)}
 }

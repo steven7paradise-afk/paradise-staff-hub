@@ -27,6 +27,7 @@ import { CashSubmissions } from "@/components/cash-submissions";
 import { archivePrefix, isCashAdmin, readArchive, submission, type CashSubmission } from "@/lib/cash-archive";
 import { CashActions } from "@/components/cash-actions";
 import { Weekly } from "@/components/finance/weekly";
+import { weeklyScope } from "@/lib/cash-week-access";
 import { weeklyData } from "@/lib/weekly-data";
 import { CashReviewActions } from "@/components/cash-review-actions";
 import { CashClosingAmountEditor } from "@/components/cash-closing-amount-editor";
@@ -228,14 +229,14 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
 
   const accessUser = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { id: true, role: true, mansione: true, access_list: true }
+    select: { id: true, active: true, sede_id: true, role: true, mansione: true, access_list: true }
   });
 
   const canAccessPage = accessUser 
     ? await canAccessForUser(prisma, "/cash", accessUser)
     : role !== "DIPENDENTE";
 
-  if (!canAccessPage) redirect("/dashboard");
+  if (!accessUser?.active || !canAccessPage) redirect("/dashboard");
 
   await ensureCashClosingForm(session.user.id);
 
@@ -260,7 +261,9 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
   const weekKey = getWeekKey(selectedDayStart);
 
   if(searchParams.weekly==="1" && accessUser && ["ZERO","SUPER_ADMIN","ADMIN","RESPONSABILE"].includes(accessUser.role)){
-    const data=await weeklyData(accessUser.role==="RESPONSABILE"?session.user.sedeId||"none":null)
+    const scope = await weeklyScope(accessUser);
+    if (!scope) redirect("/dashboard");
+    const data = await weeklyData(scope.archiveLocation, scope.writeLocation);
     return <AppShell role={role} title="Chiusure settimanali" hideHeader><Weekly {...data} weekKey={weekKey} back={`/cash?${cashQueryBase}`}/></AppShell>
   }
   const [locations, cashClosingRows, vaultWithdrawalRows, monthClose, selectedDayLogs, users, allWeekCloses, scheduleEntries, allMonthCloses] = await Promise.all([

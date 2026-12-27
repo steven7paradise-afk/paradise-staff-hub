@@ -20,10 +20,11 @@ function toWeek(locationId:string,weekKey:string,closings:any[],vault:any[]){
  const days=closings.filter(inside),costs=vault.filter(inside)
  return {a,b,locationId,weekKey,days,costs,declared:total(days),spent:total(costs)}
 }
-export function Weekly({weekKey,saved,closings,vault,locations,back}:any){
+export function Weekly({weekKey,saved,closings,vault,locations,writeLocation=null,back}:any){
  const [panel,setPanel]=useState(root)
  useEffect(()=>{const read=()=>setPanel(location.hash.slice(1)||root);read();window.addEventListener('hashchange',read);return()=>window.removeEventListener('hashchange',read)},[])
- const active=locations.filter((l:any)=>l.active)
+ const writable=(id:string)=>writeLocation===null||writeLocation===id
+ const active=locations.filter((l:any)=>l.active&&writable(l.id))
  const [site,filter]=useState(''),[month,select]=useState(''),[tab,setTab]=useState(panel===root+'/nuova'?'new':'archive')
  const [start,setStart]=useState(weekKey),[end,setEnd]=useState(shift(weekKey,6)),[salon,setSalon]=useState(active[0]?.id||'')
  useEffect(()=>{if(panel===root+'/nuova')setTab('new');window.scrollTo(0,0)},[panel])
@@ -66,13 +67,13 @@ export function Weekly({weekKey,saved,closings,vault,locations,back}:any){
  const valid=salon&&start&&end&&start<=end&&Date.parse(end)-Date.parse(start)<=365*86400000
  const draft=valid?data(salon,shift(start,6)===end&&new Date(start+'T12:00').getDay()===1?start:start+':'+end):null
  const overlap=valid&&history.find((h:any)=>h.locationId===salon&&h.a<=end&&h.b>=start)
- const detail=id&&locations.some((l:any)=>l.id===id)&&/^\d{4}-\d\d-\d\d(:\d{4}-\d\d-\d\d)?$/.test(k||'')&&!!periodBounds(k)
+ const detail=id&&(current||writable(id))&&locations.some((l:any)=>l.id===id)&&/^\d{4}-\d\d-\d\d(:\d{4}-\d\d-\d\d)?$/.test(k||'')&&!!periodBounds(k)
  return <div className="fin weekly"><div className="shell">
  <header><button onClick={()=>detail?go(root):location.assign(back)}><ArrowLeft/>{detail?'Tutte le chiusure':'Cassa e chiusure'}</button></header>
- {detail?<Detail key={panel+!!current} row={current||data(id,k)} locked={!!current} name={name(id)} persist={persist} conflict={history.some((h:any)=>h.locationId===id&&h.a<=(k.split(':')[1]||shift(k,6))&&h.b>=k.split(':')[0])}/>:<>
- <div className="heading"><h1>Chiusure settimanali</h1><button className="primary" onClick={()=>{setTab('new');go(root+'/nuova')}}><Plus/>Nuova chiusura</button></div>
+ {detail?<Detail key={panel+!!current} readOnly={!writable(id)} row={current||data(id,k)} locked={!!current} name={name(id)} persist={persist} conflict={history.some((h:any)=>h.locationId===id&&h.a<=(k.split(':')[1]||shift(k,6))&&h.b>=k.split(':')[0])}/>:<>
+ <div className="heading"><h1>Chiusure settimanali</h1>{active.length>0&&<button className="primary" onClick={()=>{setTab('new');go(root+'/nuova')}}><Plus/>Nuova chiusura</button>}</div>
  <div className="weekTools"><div className="tabs">{[['archive','Archivio',history],['open','Da chiudere',pending]].map(([key,title,all]:any)=><button key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);go(root)}}>{title} <b>{all.filter(match).length}</b></button>)}</div>
- {tab!=='new'&&<div className="filters"><select aria-label="Filtra sede" value={site} onChange={e=>filter(e.target.value)}><option value="">Tutte le sedi</option>{locations.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}</select><input type="month" aria-label="Filtra mese" value={month} onChange={e=>select(e.target.value)}/>{month&&<button onClick={()=>select('')}>Tutti i mesi</button>}</div>}</div>
+ {tab!=='new'&&<div className="filters"><select aria-label="Filtra sede" value={site} onChange={e=>filter(e.target.value)}><option value="">{locations.length===1?locations[0].name:"Tutte le sedi"}</option>{locations.length>1&&locations.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}</select><input type="month" aria-label="Filtra mese" value={month} onChange={e=>select(e.target.value)}/>{month&&<button onClick={()=>select('')}>Tutti i mesi</button>}</div>}</div>
  {tab==='new'?<div className="newLayout"><section className="newWeek"><h2>Seleziona sede e periodo</h2><label>Salone<select value={salon} onChange={e=>setSalon(e.target.value)}>{active.map((l:any)=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
  <div className="pair"><label>Dal<input type="date" value={start} onChange={e=>setStart(e.target.value)}/></label><label>Al<input type="date" min={start} value={end} onChange={e=>setEnd(e.target.value)}/></label></div>
  </section>
@@ -88,7 +89,7 @@ export function Weekly({weekKey,saved,closings,vault,locations,back}:any){
  </>}
  </div></div>
 }
-function Detail({row:r,locked,name,persist,conflict,inline=false}:any){
+function Detail({row:r,locked,name,persist,conflict,readOnly=false,inline=false}:any){
  const [bank,setBank]=useState(locked?String(r.bank_deposit):'')
  const [petty,setPetty]=useState(locked&&r.petty_cash!=null?String(r.petty_cash):'')
  const small=parse(petty)
@@ -127,7 +128,7 @@ function Detail({row:r,locked,name,persist,conflict,inline=false}:any){
  <section><h2>Spese e prelievi</h2>{r.costs.map((c:any)=><div key={c.id} className="movement"><span className="circle"><ArrowUpRight/></span><div>{c.reason}<small>{pretty(c.date)} · {c.user.name}</small></div><b className="out">− {euro(Math.round(c.amount*100))}</b></div>)}
  {!r.costs.length&&<p>Nessun prelievo registrato.</p>}</section></div>
  <div><article className="power"><div className="line">Disponibile dopo le spese{locked?<CheckCircle2/>:<WalletCards/>}</div><div className="number">{spent===null?'—':euro(target)}</div><div className="line"><span>{name}</span><img src="/logo.png" alt="Paradise"/></div></article>
- {locked&&<Documents period={docKey}/>}
+ {locked&&<Documents period={docKey} readOnly={readOnly}/>}
  <section className="form"><h2>{locked?'Riepilogo definitivo':'Conteggio del contante'}</h2>
  <div className="line">Dichiarato <b>{euro(r.declared)}</b></div>
  <div className="line">Spese e prelievi <b>{euro(spent)}</b></div>
