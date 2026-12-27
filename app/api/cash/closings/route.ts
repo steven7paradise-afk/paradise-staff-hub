@@ -62,11 +62,15 @@ export async function POST(request: Request) {
   const locationId = String(body?.locationId ?? "").trim();
   const userId = String(body?.userId ?? "").trim();
   const date = String(body?.date ?? "").trim();
-  const withdrawn = Number(String(body?.withdrawn ?? "").replace(",", "."));
-  const fund = Number(String(body?.fund ?? "").replace(",", "."));
+  const parseEuros = (value: unknown) => {
+    const raw = String(value ?? "").trim().replace(",", ".");
+    return /^\d+(?:\.\d{1,2})?$/.test(raw) ? Number(raw) : NaN;
+  };
+  const withdrawn = parseEuros(body?.withdrawn);
+  const fund = parseEuros(body?.fund);
   const notes = String(body?.notes ?? "").trim();
 
-  if (!locationId || !userId || !date || !Number.isFinite(withdrawn) || withdrawn < 0 || !Number.isFinite(fund)) {
+  if (!locationId || !userId || !date || !Number.isFinite(withdrawn) || !Number.isFinite(fund)) {
     return NextResponse.json({ error: "Salone, lavoratore, data, prelevato e fondo cassa sono obbligatori." }, { status: 400 });
   }
 
@@ -81,7 +85,8 @@ export async function POST(request: Request) {
   }
 
   const accountingDate = cashDateFromInput(date);
-  if (!accountingDate) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+  if (!accountingDate || !Number.isFinite(accountingDate.getTime()) || accountingDate.toISOString().slice(0, 10) !== date || date > today) {
     return NextResponse.json({ error: "Data chiusura non valida." }, { status: 400 });
   }
 
@@ -105,20 +110,32 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Lavoratore non valido." }, { status: 400 });
   }
 
-  const closing = await prisma.cashClosing.create({
-    data: {
-      user_id: user.id,
-      location_id: location.id,
-      date: accountingDate,
-      withdrawn,
-      fund,
-      notes: notes || null,
-      signature_name: user.name,
-      signature_role: user.role,
-      signed_at: new Date(),
-    },
-    include: { user: true, location: true },
+  const actor = session.user.name || session.user.id;
+  const closing = await prisma.$transaction(async tx => {
+    // Share the location lock used by daily-close so a simultaneous submit cannot duplicate a day.
+    await tx.$queryRaw`SELECT "id" FROM "locations" WHERE "id" = ${location.id} FOR UPDATE`;
+    const existing = await tx.cashClosing.findFirst({
+      where: { location_id: location.id, date: accountingDate },
+      select: { id: true },
+    });
+    if (existing) return null;
+    return tx.cashClosing.create({
+      data: {
+        user_id: user.id,
+        location_id: location.id,
+        date: accountingDate,
+        withdrawn,
+        fund,
+        notes: [`Chiusura manuale inserita da ${actor} per il ${date}.`, notes].filter(Boolean).join("\n"),
+        signature_name: user.name,
+        signature_role: user.role,
+        signed_at: new Date(),
+      },
+      include: { user: true, location: true },
+    });
   });
-
+  if (!closing) {
+    return NextResponse.json({ error: "Chiusura già presente per questa sede e data. Aggiorna il registro e usa Modifica importo." }, { status: 409 });
+  }
   return NextResponse.json({ closing });
 }

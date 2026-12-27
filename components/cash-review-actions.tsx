@@ -73,7 +73,7 @@ export function CashReviewActions({
   const reviewerName = initialReview?.reviewed_by_name?.trim() || "";
   const declarationText = reviewerName
     ? status === "CORRETTO"
-      ? `${reviewerName} dichiara che ha controllato la chiusura giornaliera e che e tutto corretto.`
+      ? `${reviewerName} dichiara che ha controllato la chiusura giornaliera e che è tutto corretto.`
       : status === "ERRORE"
         ? `${reviewerName} ha controllato la chiusura giornaliera e ha segnalato un errore.`
         : `${reviewerName} ha iniziato il controllo della chiusura giornaliera.`
@@ -82,8 +82,8 @@ export function CashReviewActions({
 
   if (!isEditing) {
     return (
-      <div className="rounded-2xl border border-black/5 bg-[#FAF7F9] px-4 py-3 text-xs">
-        <div className="flex items-start justify-between gap-3">
+      <div className="py-1 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className={cn(
@@ -95,12 +95,10 @@ export function CashReviewActions({
               </span>
               {reviewedAtLabel ? <span className="text-[10px] font-black uppercase tracking-[0.14em] text-black/35">{reviewedAtLabel}</span> : null}
             </div>
-            <p className="mt-2 font-black leading-5 text-black/75">{declarationText}</p>
+            {reviewerName && <p className="mt-2 font-medium leading-5">{declarationText}</p>}
             {initialReview?.note?.trim() ? (
               <p className="mt-1 leading-5 text-black/55">Nota: <span className="italic">"{initialReview.note}"</span></p>
-            ) : (
-              <p className="mt-1 text-black/35 italic">Nessuna nota di controllo.</p>
-            )}
+            ) : null}
             {history.length > 1 ? (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {history.slice(1).map((event, index) => (
@@ -114,9 +112,9 @@ export function CashReviewActions({
           <button
             type="button"
             onClick={() => setIsEditing(true)}
-            className="shrink-0 text-[11px] font-black text-black/50 underline transition hover:text-black"
+            className="min-h-11 text-xs font-bold text-[#91384D] underline-offset-4 hover:underline dark:text-pink-200"
           >
-            Modifica
+            {reviewerName ? "Modifica controllo" : "Verifica chiusura"}
           </button>
         </div>
       </div>
@@ -124,7 +122,7 @@ export function CashReviewActions({
   }
 
   return (
-    <div className={cn("rounded-2xl border border-black/5 bg-[#FAF7F9] p-3", compact && "min-w-[280px]")}>
+    <div className={cn("rounded-2xl border border-black/5 bg-[#FAF7F9] p-3", compact && "max-w-xl")}>
       <div className="flex items-center justify-between mb-3">
         <span className="text-[10px] font-black uppercase tracking-wider text-black/40">Modifica stato controllo</span>
         <button
@@ -171,7 +169,7 @@ export function CashReviewActions({
         className="mt-3 w-full rounded-2xl border border-black/10 bg-white p-3 text-xs font-semibold outline-none focus:border-[#A74758]"
       />
       
-      <div className="mt-2 flex items-center justify-between gap-2">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-[10px] font-bold text-black/35 truncate max-w-[180px] sm:max-w-[280px]">
           {initialReview?.reviewed_by_name ? `Ultimo controllo: ${initialReview.reviewed_by_name}` : "Il salvataggio firma il controllo"}
         </p>

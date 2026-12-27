@@ -1,10 +1,11 @@
 "use client";
 
+import type { CashGap } from "@/lib/cash-gaps";
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CalendarDays, Camera, CheckCircle2, FilePlus2, LockKeyhole, Loader2, Plus, ReceiptText, Upload, WalletCards, X } from "lucide-react";
+import { AlertTriangle, CalendarDays, ChevronDown, Camera, CheckCircle2, FilePlus2, LockKeyhole, Loader2, Plus, ReceiptText, Upload, WalletCards, X } from "lucide-react";
 import { jsPDF } from "jspdf";
 import { VAULT_WITHDRAWAL_FIELD_IDS } from "@/lib/vault-withdrawal-form";
 
@@ -87,6 +88,9 @@ function CashModalPortal({ children }: { children: ReactNode }) {
 }
 
 export function CashActions({
+  selectedDay,
+  today,
+  gaps,
   month,
   monthClosed,
   weekKey,
@@ -99,6 +103,9 @@ export function CashActions({
   isResponsible = false,
   userSedeId = null,
 }: {
+  selectedDay: string;
+  today: string;
+  gaps?: { rows: CashGap[]; totalCents: number; incomplete: boolean };
   month: string;
   monthClosed?: { closed_by_name?: string; closed_at?: string } | null;
   weekKey?: string;
@@ -129,7 +136,7 @@ export function CashActions({
   const [saving, setSaving] = useState(false);
   const [manualSaving, setManualSaving] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [closingWeek, setClosingWeek] = useState(false);
+
   const [error, setError] = useState("");
   const [manualError, setManualError] = useState("");
   const [monthCloseModalOpen, setMonthCloseModalOpen] = useState(false);
@@ -219,6 +226,20 @@ export function CashActions({
       setWeekCloseNotes("");
     }
   }, [selectedWeekCloseLocationId, customStartDate, customEndDate, vaultWithdrawals]);
+
+  const suggested = gaps?.rows.find(row => row.date === manualDate && row.locationId === manualLocationId);
+  const alreadyClosed = allClosings.some(row => row.user_location_id === manualLocationId && row.answers?.cash_date === manualDate);
+  const formatCents = (cents: number) => (cents / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" });
+  function openManual(gap?: CashGap) {
+    setManualLocationId(gap?.locationId ?? locations[0]?.id ?? "");
+    setManualDate(gap?.date ?? selectedDay);
+    setManualWithdrawn("");
+    setManualFund("50");
+    setManualUserId("");
+    setManualNotes("");
+    setManualError("");
+    setManualOpen(true);
+  }
 
   const manualUsers = users.filter((user) => !manualLocationId || !user.locationId || user.locationId === manualLocationId);
   const locationNameById = new Map(locations.map((location) => [location.id, location.name]));
@@ -335,6 +356,7 @@ export function CashActions({
 
   async function saveManualClosing(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
+    if (manualSaving || alreadyClosed) return;
     setManualSaving(true);
     setManualError("");
     const response = await fetch("/api/cash/closings", {
@@ -348,7 +370,12 @@ export function CashActions({
         fund: manualFund,
         notes: manualNotes,
       }),
-    });
+    }).catch(() => null);
+    if (!response) {
+      setManualSaving(false);
+      setManualError("Connessione interrotta. Verifica il registro prima di riprovare.");
+      return;
+    }
     const data = await response.json().catch(() => ({}));
     setManualSaving(false);
     if (!response.ok) {
@@ -363,11 +390,38 @@ export function CashActions({
   }
 
   return (
-    <div className="grid w-full grid-cols-2 gap-2 lg:flex lg:w-auto">
+    <>
+      {gaps && (gaps.rows.length > 0 || gaps.incomplete) && (
+        <details id="chiusure-mancanti" className="cash-backlog w-full scroll-mt-6 border-b border-black/10 text-sm" open={gaps.incomplete}>
+          <summary>
+            <CalendarDays className="size-5 shrink-0" />
+            <span className="flex-1 font-semibold">Chiusure mancanti ({gaps.rows.length})<small className="block font-normal">{selectedMonthLabel} · Netto Shopify atteso</small></span>
+            <strong className="text-lg tabular-nums">{gaps.incomplete && !gaps.rows.length ? "—" : formatCents(gaps.totalCents)}</strong>
+            <ChevronDown className="size-4 shrink-0" />
+          </summary>
+          {gaps.rows.length > 0 && (
+            <div className="pb-2">
+              <p className="mb-2 text-xs">Contanti Shopify al netto dei rimborsi per i giorni conclusi. Verifica il prelievo effettivo prima di salvare.</p>
+              {gaps.rows.map(row => (
+                <div key={row.locationId + row.date} className="cash-backlog-row">
+                  <strong>{row.date.split("-").reverse().join("/")}</strong>
+                  <span>{locationNameById.get(row.locationId)}</span>
+                  <strong className="ml-auto">{formatCents(row.cents)}</strong>
+                  <button type="button" className="min-h-11 rounded-lg border px-3 text-sm font-semibold hover:underline" onClick={() => openManual(row)}>
+                    Registra chiusura
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {gaps.incomplete && <p role="status">Confronto incompleto. Shopify non è disponibile o alcuni movimenti non sono associati a una sede verificata.</p>}
+        </details>
+      )}
+    <div className="grid w-full grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:w-auto">
       <button
         type="button"
-        onClick={() => setManualOpen(true)}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-black/10 bg-white px-3 text-xs font-black text-black transition hover:border-black/25 hover:bg-[#FAF7F9]"
+        onClick={() => openManual()}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#91384D] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#73263B]"
       >
         <FilePlus2 className="size-4" />
         Aggiungi chiusura
@@ -375,7 +429,7 @@ export function CashActions({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#111017] px-3 text-xs font-black text-white transition hover:bg-black"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-black/15 px-3 text-sm font-semibold hover:bg-black/5"
       >
         <Plus className="size-4" />
         Preleva cassaforte
@@ -387,7 +441,7 @@ export function CashActions({
           setSelectedWeekCloseLocationId(defaultLocId);
           setWeekCloseModalOpen(true);
         }}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-black/10 bg-[#FAF7F9] px-3 text-xs font-black text-black transition hover:border-black/25"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold hover:bg-black/5"
       >
         {(isResponsible && weekClosed.some((wc: any) => wc.locationId === userSedeId)) || (!isResponsible && weekClosed.length === locations.length && locations.length > 0) ? (
           <CheckCircle2 className="size-4 text-emerald-600" />
@@ -400,7 +454,7 @@ export function CashActions({
         type="button"
         onClick={() => setMonthCloseModalOpen(true)}
         disabled={closing}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-black/10 bg-[#FAF7F9] px-3 text-xs font-black text-black transition hover:border-black/25 disabled:opacity-50"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold hover:bg-black/5 disabled:opacity-50"
       >
         {monthClosed ? <CheckCircle2 className="size-4 text-emerald-600" /> : closing ? <Loader2 className="size-4 animate-spin" /> : <LockKeyhole className="size-4" />}
         {monthClosed ? "Mese chiuso" : "Chiusura mese"}
@@ -702,6 +756,8 @@ export function CashActions({
                   value={manualLocationId}
                   onChange={(event) => {
                     setManualLocationId(event.target.value);
+                    setManualWithdrawn("");
+                    setManualError("");
                     setManualUserId("");
                   }}
                   className={fieldClass}
@@ -729,27 +785,35 @@ export function CashActions({
               </label>
               <label className="block">
                 <span className={modalLabelClass}>Data chiusura</span>
-                <input value={manualDate} onChange={(event) => setManualDate(event.target.value)} type="date" className={fieldClass} />
+                <input value={manualDate} required max={today} onChange={(event) => { setManualDate(event.target.value); setManualWithdrawn(""); setManualError(""); }} type="date" className={fieldClass} />
               </label>
                 <label className="block">
                   <span className={modalLabelClass}>Importo dichiarato (€)</span>
-                  <input value={manualWithdrawn} onChange={(event) => setManualWithdrawn(event.target.value)} type="number" inputMode="decimal" step="0.01" placeholder="0.00" className={fieldClass} />
+                  <input required min="0" value={manualWithdrawn} onChange={(event) => setManualWithdrawn(event.target.value)} type="number" inputMode="decimal" step="0.01" placeholder="0.00" className={fieldClass} />
                 </label>
                 <label className="block">
                   <span className={modalLabelClass}>Fondo cassa (€)</span>
-                  <input value={manualFund} onChange={(event) => setManualFund(event.target.value)} type="number" inputMode="decimal" step="0.01" placeholder="50.00" className={fieldClass} />
+                  <input required min="0" value={manualFund} onChange={(event) => setManualFund(event.target.value)} type="number" inputMode="decimal" step="0.01" placeholder="50.00" className={fieldClass} />
                 </label>
               <label className="block sm:col-span-2">
                 <span className={modalLabelClass}>Nota amministrativa</span>
                 <textarea value={manualNotes} onChange={(event) => setManualNotes(event.target.value)} rows={3} placeholder="Esempio: inserita da admin per dimenticanza del lavoratore..." className={textAreaClass} />
               </label>
+              {suggested && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#FAF7F9] p-3 text-sm sm:col-span-2">
+                  <span>Netto Shopify atteso <strong>{formatCents(suggested.cents)}</strong></span>
+                  <button type="button" className="min-h-11 font-bold underline" onClick={() => setManualWithdrawn((suggested.cents / 100).toFixed(2))}>Usa importo Shopify</button>
+                  {manualWithdrawn && <p className="w-full">Differenza dichiarata <strong>{formatCents(Math.round(Number(manualWithdrawn) * 100) - suggested.cents)}</strong></p>}
+                </div>
+              )}
+              {alreadyClosed && <p role="alert" className="sm:col-span-2">Chiusura già presente. Per correggerla usa “Modifica importo”.</p>}
               {manualError ? <p className="border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700 sm:col-span-2">{manualError}</p> : null}
               </div>
             </div>
 
             <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-black/10 bg-white px-6 py-4 sm:flex-row sm:justify-end sm:px-8">
               <button type="button" onClick={() => setManualOpen(false)} className={secondaryButtonClass}>Annulla</button>
-              <button type="submit" disabled={manualSaving || !manualLocationId || !manualUserId} className={primaryButtonClass}>
+              <button type="submit" disabled={manualSaving || alreadyClosed || !manualLocationId || !manualUserId || !manualWithdrawn || !manualFund || !manualDate || manualDate > today} className={primaryButtonClass}>
                 {manualSaving ? <Loader2 className="size-4 animate-spin" /> : null}
                 Salva chiusura
               </button>
@@ -1187,7 +1251,7 @@ export function CashActions({
                                     const uploadData = await uploadResponse.json().catch(() => ({}));
                                     alert(uploadData.error || "Chiusura salvata, ma caricamento PDF su Drive non riuscito.");
                                   }
-                                } catch (err) {
+                                } catch {
                                   alert("Chiusura salvata, ma caricamento PDF su Drive non riuscito.");
                                 }
                               }
@@ -1265,6 +1329,7 @@ export function CashActions({
         </div></CashModalPortal>
       ) : null}
     </div>
+    </>
   );
 }
 

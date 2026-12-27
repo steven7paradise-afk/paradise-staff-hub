@@ -1,0 +1,45 @@
+import type { ShopifyDailyRevenue } from "./shopify-payment-register";
+
+export type CashGap = { date: string; locationId: string; cents: number };
+
+const rome = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" });
+
+// Only confirmed correspondences. Never allocate a store-wide total to one salon.
+const shopifySites = new Map([
+  ["gid://shopify/Location/108371673434", "Salone Repubblica"],
+]);
+
+export function missingCashClosings(
+  revenue: Pick<ShopifyDailyRevenue, "available" | "payments" | "refunds">,
+  locations: { id: string; name: string }[],
+  closings: { date: Date; location_id: string }[],
+  today: string,
+) {
+  const gaps = new Map<string, CashGap>();
+  const closed = new Set(closings.map(c => c.location_id + ":" + c.date.toISOString().slice(0, 10)));
+  const unmapped = new Set<string>();
+  if (!revenue.available) return { rows: [], totalCents: 0, incomplete: true };
+
+  for (const [entries, sign] of [[revenue.payments, 1], [revenue.refunds, -1]] as const) {
+    for (const entry of entries) {
+      if (entry.method !== "CONTANTI" && entry.method !== "CASHMATIC") continue;
+      const date = rome.format(new Date(entry.processedAt));
+      if (date >= today) continue;
+      const site = shopifySites.get(entry.shopifyLocationId ?? "");
+      const matches = locations.filter(location => location.name === site);
+      if (matches.length !== 1) {
+        unmapped.add(date);
+        continue;
+      }
+      const locationId = matches[0].id;
+      const key = locationId + ":" + date;
+      if (closed.has(key)) continue;
+      const row = gaps.get(key) ?? { date, locationId, cents: 0 };
+      row.cents += sign * Math.round(entry.amount * 100);
+      gaps.set(key, row);
+    }
+  }
+  const rows = [...gaps.values()].filter(row => !unmapped.has(row.date) && row.cents > 0)
+    .sort((a,b) => a.date.localeCompare(b.date));
+  return { rows, totalCents: rows.reduce((sum, row) => sum + row.cents, 0), incomplete: unmapped.size > 0 };
+}

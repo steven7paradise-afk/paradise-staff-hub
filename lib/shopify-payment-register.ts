@@ -41,6 +41,7 @@ export type ShopifyDailyRevenue = {
     provider: string;
     gateway: string;
     processedAt: string;
+    shopifyLocationId?: string | null;
   }>;
   refunds: Array<{
     id: string;
@@ -51,6 +52,7 @@ export type ShopifyDailyRevenue = {
     provider: string;
     gateway: string;
     processedAt: string;
+    shopifyLocationId?: string | null;
   }>;
 };
 
@@ -120,15 +122,6 @@ function paymentDate(value: unknown, fallback: Date) {
   return parsed && Number.isFinite(parsed.getTime()) ? parsed : fallback;
 }
 
-function romeDateKey(date: Date) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Rome",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-}
-
 function romeOffset(dateKey: string) {
   const formatter = new Intl.DateTimeFormat("en-US", {
     timeZone: "Europe/Rome",
@@ -157,7 +150,7 @@ function paymentProvider(gateway: unknown, method: string) {
  * This source is independent from client-control forms, so a paid POS order
  * is counted even before staff complete the operational control.
  */
-export async function getShopifyRevenueRange(startDateKey: string, endDateKey: string): Promise<ShopifyDailyRevenue> {
+export async function getShopifyRevenueRange(startDateKey: string, endDateKey: string, byLocation = false): Promise<ShopifyDailyRevenue> {
   const empty: ShopifyDailyRevenue = {
     total: 0,
     card: 0,
@@ -184,7 +177,9 @@ export async function getShopifyRevenueRange(startDateKey: string, endDateKey: s
       nodes {
         id
         name
+        ${byLocation ? "retailLocation { id }" : ""}
         transactions {
+          ${byLocation ? "location { id }" : ""}
           id
           status
           kind
@@ -200,7 +195,7 @@ export async function getShopifyRevenueRange(startDateKey: string, endDateKey: s
   // One budget for the entire paginated export, including response bodies.
   const exportDeadline = AbortSignal.timeout(20_000);
   try {
-    const transactionGroups = new Map<string, { order: { id: string; name: string }; transactions: any[] }>();
+    const transactionGroups = new Map<string, { order: { id: string; name: string; retailLocation?: { id: string } | null }; transactions: any[] }>();
     // processed_at finds sales made during the day; updated_at also finds
     // refunds made today for an order originally created on an earlier day.
     for (const searchField of ["processed_at", "updated_at"]) {
@@ -214,7 +209,7 @@ export async function getShopifyRevenueRange(startDateKey: string, endDateKey: s
             query,
             variables: {
               cursor,
-              search: `${searchField}:>=${start.toISOString()} ${searchField}:<${end.toISOString()}`,
+              search: `${searchField}:>='${start.toISOString()}' ${searchField}:<'${end.toISOString()}'`,
             },
           }),
           signal: AbortSignal.any([exportDeadline, AbortSignal.timeout(15_000)]),
@@ -223,8 +218,8 @@ export async function getShopifyRevenueRange(startDateKey: string, endDateKey: s
         if (!response.ok) throw new Error(`Shopify GraphQL ${response.status}`);
         const data = await response.json();
         exportDeadline.throwIfAborted();
-        if (data?.errors?.some((error: { path?: string[] }) => error.path?.[0] === "orders")) {
-          throw new Error(`Shopify GraphQL orders: ${data.errors[0]?.message || "unknown error"}`);
+        if (data?.errors?.length || !Array.isArray(data?.data?.orders?.nodes) || data.extensions?.search?.some((item: { warnings?: unknown[] }) => item.warnings?.length)) {
+          throw new Error(`Shopify GraphQL orders: ${data.errors?.[0]?.message || "unknown error"}`);
         }
         const connection = data?.data?.orders;
         for (const order of Array.isArray(connection?.nodes) ? connection.nodes : []) {
@@ -265,6 +260,7 @@ export async function getShopifyRevenueRange(startDateKey: string, endDateKey: s
             method,
             provider: paymentProvider(transaction?.gateway, method),
             gateway: String(transaction?.gateway || ""),
+            shopifyLocationId: transaction.location?.id ?? group.order.retailLocation?.id ?? null,
             processedAt: processedAt.toISOString(),
           });
         }
@@ -287,6 +283,7 @@ export async function getShopifyRevenueRange(startDateKey: string, endDateKey: s
         method,
         provider: paymentProvider(transaction?.gateway, method),
         gateway: String(transaction?.gateway || ""),
+        shopifyLocationId: transaction.location?.id ?? group.order.retailLocation?.id ?? null,
         processedAt: processedAt.toISOString(),
       });
       }

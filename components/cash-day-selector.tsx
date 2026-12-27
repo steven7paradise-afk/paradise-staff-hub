@@ -1,33 +1,34 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Calendar } from "lucide-react";
+import Link from "next/link";
+import { cashDayHref } from "@/lib/cash-navigation";
 
-export function CashDaySelector({
-  selectedDay,
-  month,
-}: {
+export function CashDaySelector({ selectedDay, today, yesterday, filters }: {
   selectedDay: string;
-  month: string;
+  today: string;
+  yesterday: string;
+  filters: string;
 }) {
   const router = useRouter();
-
   return (
-    <div className="relative inline-flex items-center">
-      <Calendar className="pointer-events-none absolute left-3.5 size-4 text-[#A74758]" />
+    <div className="cash-date-controls">
       <input
         type="date"
         value={selectedDay}
-        onChange={(e) => {
-          if (e.target.value) {
-            const dateParts = e.target.value.split("-");
-            const newMonth = `${dateParts[0]}-${dateParts[1]}`;
-            router.push(`/cash?month=${newMonth}&day=${e.target.value}`);
-          }
+        onChange={(event) => {
+          const day = event.target.value;
+          if (day && event.target.validity.valid) router.push(cashDayHref(day, filters));
         }}
         aria-label="Seleziona il giorno da controllare"
-        className="h-11 w-full cursor-pointer rounded-md border border-black/10 bg-white pl-10 pr-3 text-xs font-bold text-[#111017] outline-none transition-colors [color-scheme:light] hover:border-black/20 focus:border-[#A74758] focus:ring-2 focus:ring-[#A74758]/10 sm:w-auto"
+        className="h-11 min-w-0 flex-1 rounded-md border border-black/15 bg-white px-2 text-sm font-bold focus-visible:ring-2 focus-visible:ring-[#A74758] sm:w-40 sm:flex-none"
       />
+      {[[yesterday, "Ieri"], [today, "Oggi"]].map(([day, label]) => (
+        <Link key={day} href={cashDayHref(day, filters)} aria-current={day === selectedDay ? "date" : undefined}
+          className="grid h-11 place-items-center rounded-md px-3 text-sm font-bold hover:bg-black/5 aria-[current=date]:bg-[#A74758] aria-[current=date]:text-white">
+          {label}
+        </Link>
+      ))}
     </div>
   );
 }

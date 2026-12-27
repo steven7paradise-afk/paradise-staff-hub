@@ -69,7 +69,7 @@ export function CashClosingAmountEditor({
       <div className={cn("flex flex-col gap-1", align === "right" ? "items-end text-right" : "items-start text-left")}>
         <p className={cn("font-black", dark ? "text-white" : "text-[#A74758]")}>{money(currentAmount)}</p>
         {canEdit ? (
-          <button type="button" onClick={() => { setAmount(currentAmount.toFixed(2)); setEditing(true); }} className={cn("inline-flex items-center gap-1 text-[10px] font-black underline underline-offset-2", dark ? "text-[#F7DFA7]" : "text-[#A74758]")}>
+          <button type="button" onClick={() => { setAmount(currentAmount.toFixed(2)); setEditing(true); }} className={cn("inline-flex items-center gap-1 min-h-9 text-xs font-semibold underline underline-offset-2", dark ? "text-[#F7DFA7]" : "text-[#A74758]")}>
             <Pencil className="size-3" /> Modifica importo
           </button>
         ) : null}
@@ -78,7 +78,7 @@ export function CashClosingAmountEditor({
   }
 
   return (
-    <div className={cn("w-full min-w-[260px] rounded-2xl border p-3 text-left", dark ? "border-white/15 bg-white/[0.06]" : "border-[#E8B6C0] bg-[#FFF8FA]")}>
+    <div className={cn("w-full min-w-0 max-w-md rounded-2xl text-sm border p-3 text-left", dark ? "border-white/15 bg-white/[0.06]" : "border-[#E8B6C0] bg-[#FFF8FA]")}>
       <div className="flex items-center justify-between gap-2">
         <p className={cn("text-[10px] font-black uppercase tracking-wider", dark ? "text-white/55" : "text-black/45")}>Rettifica importo</p>
         <button type="button" onClick={close} className={dark ? "text-white/55" : "text-black/40"} aria-label="Annulla modifica"><X className="size-4" /></button>
