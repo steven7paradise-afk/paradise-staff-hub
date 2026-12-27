@@ -8,6 +8,12 @@ function sender() {
   return process.env.EMAIL_FROM ?? "Paradise Staff Hub <digital@paradisebeauty.it>";
 }
 
+export function sendStaffInvite(payload: MailPayload) {
+  const key = process.env.STAFF_INVITE_BREVO_KEY?.trim();
+  if (!key) return sendEmail(payload);
+  return sendBrevo(payload, key, process.env.STAFF_INVITE_FROM?.trim() || sender());
+}
+
 export async function sendEmail({ to, subject, html }: MailPayload) {
   const provider = process.env.EMAIL_PROVIDER;
   const apiKey = process.env.EMAIL_API_KEY;
@@ -33,28 +39,33 @@ export async function sendEmail({ to, subject, html }: MailPayload) {
   }
 
   if (provider.toLowerCase() === "brevo") {
-    const email = sender().match(/<(.+)>/)?.[1] ?? sender();
-    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: {
-        "api-key": apiKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        sender: { email },
-        to: [{ email: to }],
-        subject,
-        htmlContent: html,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Brevo email failed: ${response.status}`);
-    }
-    return { skipped: false };
+    return sendBrevo({ to, subject, html }, apiKey, sender());
   }
 
   return { skipped: true, reason: `Unsupported provider: ${provider}` };
+}
+
+async function sendBrevo({ to, subject, html }: MailPayload, apiKey: string, from: string) {
+  const email = from.match(/<(.+)>/)?.[1] ?? from;
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    signal: AbortSignal.timeout(10000),
+    headers: {
+      "api-key": apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      sender: { email },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Brevo email failed: ${response.status}`);
+  }
+  return { skipped: false };
 }
 
 export const emailTemplates = {

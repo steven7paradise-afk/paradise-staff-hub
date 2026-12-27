@@ -8,7 +8,7 @@ import bcrypt from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
 import { auth } from "@/lib/auth";
-import { emailTemplates, sendEmail } from "@/lib/email";
+import { emailTemplates, sendStaffInvite } from "@/lib/email";
 import { createNotifications } from "@/lib/notifications";
 import { isPinAlreadyAssigned, pinLookup, pinPrefixLookup } from "@/lib/pin";
 import { formatPersonName } from "@/lib/person-name";
@@ -143,9 +143,9 @@ export async function POST(request: NextRequest) {
     });
 
     const activationUrl = buildPublicAppUrl("/primo-accesso#" + invite.token);
-    let emailStatus: Awaited<ReturnType<typeof sendEmail>> | { skipped: true; reason: string };
+    let emailStatus: Awaited<ReturnType<typeof sendStaffInvite>> | { skipped: true; reason: string };
     try {
-      emailStatus = await sendEmail({ to: email, ...emailTemplates.accountCreated(name, email, activationUrl, pin) });
+      emailStatus = await sendStaffInvite({ to: email, ...emailTemplates.accountCreated(name, email, activationUrl, pin) });
     } catch (error) {
       emailStatus = { skipped: true, reason: error instanceof Error ? error.message : "Email non inviata" };
     }
