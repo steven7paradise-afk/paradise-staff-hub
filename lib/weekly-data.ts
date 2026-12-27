@@ -1,0 +1,33 @@
+import {prisma} from './prisma'
+import {cashDateInput} from './cash-records'
+import type {Prisma} from '@prisma/client'
+
+import {periodBounds} from './cash-week'
+export async function entries(db:Prisma.TransactionClient,locationId:string|null,range?:{a:string,b:string}){
+ const where={location_id:locationId||undefined,date:range?{gte:new Date(range.a),lt:new Date(Date.parse(range.b)+86400000)}:undefined}
+ const select={id:true,location_id:true,date:true,signature_name:true,user:{select:{name:true,photo_url:true}}}
+ const [days,costs]=await Promise.all([
+ db.cashClosing.findMany({where,select:{...select,withdrawn:true},orderBy:[{created_at:'desc'},{id:'desc'}]}),
+ db.cashVaultWithdrawal.findMany({where,select:{...select,amount:true,reason:true},orderBy:{date:'asc'}})])
+ const seen=new Set<string>()
+ const row=(v:typeof days[number]|typeof costs[number])=>({id:v.id,user_location_id:v.location_id,date:cashDateInput(v.date),user:{name:v.signature_name||v.user.name,photo_url:v.user.photo_url},amount:'withdrawn'in v?v.withdrawn:v.amount})
+ const closings=days.map(row).filter(r=>{
+ const k=r.user_location_id+':'+r.date
+ if(seen.has(k))return false
+ seen.add(k);return true
+ })
+ return {closings,vault:costs.map(v=>({...row(v),reason:v.reason}))}
+}
+export async function weeklyData(id:string|null){
+ const [locations,records,settings]=await Promise.all([
+ prisma.location.findMany({where:{id:id||undefined},select:{id:true,name:true,active:true},orderBy:{name:'asc'}}),
+ entries(prisma,id),
+ prisma.setting.findMany({where:{key:{startsWith:'cash_week_close:'+(id?id+':':'')}}})])
+ const saved=settings.flatMap(({key,value})=>{
+ const [,locationId,...period]=key.split(':')
+ const weekKey=period.join(':')
+ if(!periodBounds(weekKey)||!value||typeof value!=='object'||Array.isArray(value))return []
+ return [{...value,locationId,weekKey}]
+ })
+ return {locations,saved,...records}
+}

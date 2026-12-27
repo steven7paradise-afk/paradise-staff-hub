@@ -1,14 +1,15 @@
 "use client";
 
+import {sumRecorded} from "@/lib/cash-week"
+import {monthlyReport} from './finance/report'
+import {Download} from 'lucide-react'
 import type { CashGap } from "@/lib/cash-gaps";
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import {useRouter} from "next/navigation"
+import {VAULT_WITHDRAWAL_FIELD_IDS} from "@/lib/vault-withdrawal-form"
 import { AlertTriangle, CalendarDays, ChevronDown, Camera, CheckCircle2, FilePlus2, LockKeyhole, Loader2, Plus, ReceiptText, Upload, WalletCards, X } from "lucide-react";
-import { jsPDF } from "jspdf";
-import { VAULT_WITHDRAWAL_FIELD_IDS } from "@/lib/vault-withdrawal-form";
-
 type CashLocation = {
   id: string;
   name: string;
@@ -75,12 +76,12 @@ function formatCurrency(value: number) {
 
 const fieldClass = "mt-2 h-[52px] w-full rounded-sm border border-black/15 bg-white px-4 text-sm font-bold text-[#111017] outline-none [color-scheme:light] placeholder:text-black/30 transition focus:border-black focus:ring-1 focus:ring-black";
 const textAreaClass = "mt-2 min-h-28 w-full resize-y rounded-sm border border-black/15 bg-white p-4 text-sm font-semibold text-[#111017] outline-none [color-scheme:light] placeholder:text-black/30 transition focus:border-black focus:ring-1 focus:ring-black";
-const modalBackdropClass = "fixed inset-0 z-[1000] flex items-end justify-center bg-black/65 p-0 backdrop-blur-md sm:items-center sm:p-6";
-const modalPanelClass = "pointer-events-auto flex max-h-[100dvh] w-full flex-col overflow-hidden bg-[#F5F3EF] text-[#111111] shadow-[0_30px_100px_rgba(0,0,0,0.35)] sm:max-h-[92dvh] sm:rounded-sm";
+const modalBackdropClass = "cashOverlay fixed inset-0 z-[1000] flex items-end justify-center bg-black/65 p-0 backdrop-blur-md sm:items-center sm:p-6";
+const modalPanelClass = "cashDialog pointer-events-auto flex max-h-[100dvh] w-full flex-col overflow-hidden bg-[#F5F3EF] text-[#111111] shadow-[0_30px_100px_rgba(0,0,0,0.35)] sm:max-h-[92dvh] sm:rounded-sm";
 const modalEyebrowClass = "text-[10px] font-black uppercase tracking-[0.28em] text-[#A74758]";
 const modalLabelClass = "text-[10px] font-black uppercase tracking-[0.18em] text-black/45";
-const secondaryButtonClass = "inline-flex min-h-12 items-center justify-center border border-black/20 bg-transparent px-6 text-xs font-black uppercase tracking-[0.14em] text-black transition hover:border-black hover:bg-white disabled:opacity-40";
-const primaryButtonClass = "inline-flex min-h-12 items-center justify-center gap-2 bg-black px-7 text-xs font-black uppercase tracking-[0.14em] text-white transition hover:bg-[#292929] disabled:cursor-not-allowed disabled:opacity-40";
+const secondaryButtonClass = "cancelCash inline-flex min-h-12 items-center justify-center border border-black/20 bg-transparent px-6 text-xs font-black uppercase tracking-[0.14em] text-black transition hover:border-black hover:bg-white disabled:opacity-40";
+const primaryButtonClass = "confirmCash inline-flex min-h-12 items-center justify-center gap-2 bg-black px-7 text-xs font-black uppercase tracking-[0.14em] text-white transition hover:bg-[#292929] disabled:cursor-not-allowed disabled:opacity-40";
 
 function CashModalPortal({ children }: { children: ReactNode }) {
   if (typeof document === "undefined") return null;
@@ -141,30 +142,6 @@ export function CashActions({
   const [manualError, setManualError] = useState("");
   const [monthCloseModalOpen, setMonthCloseModalOpen] = useState(false);
 
-  const [weekCloseModalOpen, setWeekCloseModalOpen] = useState(false);
-  const [selectedWeekCloseLocationId, setSelectedWeekCloseLocationId] = useState("");
-  const [bankDeposit, setBankDeposit] = useState("");
-  const [withdrawalsAmt, setWithdrawalsAmt] = useState("");
-  const [weekCloseNotes, setWeekCloseNotes] = useState("");
-  const [savingWeekClose, setSavingWeekClose] = useState(false);
-  const [reopeningWeek, setReopeningWeek] = useState(false);
-  const [customStartDate, setCustomStartDate] = useState("");
-  const [customEndDate, setCustomEndDate] = useState("");
-
-  useEffect(() => {
-    if (weekCloseModalOpen && weekKey) {
-      const mon = new Date(weekKey + "T00:00:00");
-      const sun = new Date(mon);
-      sun.setDate(sun.getDate() + 6);
-      
-      const monStr = weekKey;
-      const sunStr = `${sun.getFullYear()}-${String(sun.getMonth() + 1).padStart(2, "0")}-${String(sun.getDate()).padStart(2, "0")}`;
-      
-      setCustomStartDate(monStr);
-      setCustomEndDate(sunStr);
-    }
-  }, [weekCloseModalOpen, weekKey]);
-
   useEffect(() => {
     if (!locationId && locations[0]?.id) setLocationId(locations[0].id);
     if (!manualLocationId && locations[0]?.id) setManualLocationId(locations[0].id);
@@ -177,7 +154,7 @@ export function CashActions({
   }, [receiptPreview]);
 
   useEffect(() => {
-    const hasOpenModal = open || manualOpen || weekCloseModalOpen || monthCloseModalOpen;
+    const hasOpenModal = open || manualOpen || monthCloseModalOpen;
     if (!hasOpenModal) return;
 
     const previousOverflow = document.body.style.overflow;
@@ -185,47 +162,7 @@ export function CashActions({
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [manualOpen, monthCloseModalOpen, open, weekCloseModalOpen]);
-
-  useEffect(() => {
-    if (selectedWeekCloseLocationId && customStartDate && customEndDate) {
-      const startRange = new Date(customStartDate + "T00:00:00");
-      const endRange = new Date(customEndDate + "T23:59:59");
-
-      const weeklyVault = vaultWithdrawals.filter((vw: any) => {
-        const locId = vw.user_location_id;
-        if (locId !== selectedWeekCloseLocationId) return false;
-        const rawDate = vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.date] || vw.date;
-        const vwDate = rawDate ? new Date(rawDate + "T00:00:00") : new Date(vw.created_at);
-        return vwDate >= startRange && vwDate <= endRange;
-      });
-
-      const autoSum = weeklyVault.reduce(
-        (sum: number, vw: any) => sum + Number(vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.amount] || vw.amount || 0),
-        0
-      );
-
-      const sortedVault = [...weeklyVault].sort((a, b) => {
-        const dateA = new Date(a.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.date] || a.date || a.created_at).getTime();
-        const dateB = new Date(b.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.date] || b.date || b.created_at).getTime();
-        return dateB - dateA;
-      });
-
-      const autoNotes = sortedVault.map((vw: any) => {
-        const rawDate = vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.date] || vw.date;
-        const formattedDate = rawDate ? new Date(rawDate + "T00:00:00").toLocaleDateString("it-IT") : new Date(vw.created_at).toLocaleDateString("it-IT");
-        const amount = Number(vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.amount] || vw.amount || 0);
-        const reason = vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.reason] || vw.reason || "Motivo non indicato";
-        return `- ${formattedDate}: ${amount.toLocaleString("it-IT", { style: "currency", currency: "EUR" })} (${reason})`;
-      }).join("\n");
-
-      setWithdrawalsAmt(autoSum > 0 ? autoSum.toString() : "");
-      setWeekCloseNotes(autoNotes ? `Dettaglio Spese / Prelievi:\n${autoNotes}` : "");
-    } else {
-      setWithdrawalsAmt("");
-      setWeekCloseNotes("");
-    }
-  }, [selectedWeekCloseLocationId, customStartDate, customEndDate, vaultWithdrawals]);
+  }, [manualOpen, monthCloseModalOpen, open]);
 
   const suggested = gaps?.rows.find(row => row.date === manualDate && row.locationId === manualLocationId);
   const alreadyClosed = allClosings.some(row => row.user_location_id === manualLocationId && row.answers?.cash_date === manualDate);
@@ -278,7 +215,7 @@ export function CashActions({
     .map((setting) => {
       const value = setting.value || {};
       const keyParts = setting.key.split(":");
-      const locationIdFromKey = keyParts[1] || "";
+      const locationIdFromKey = value.locationId || keyParts[1] || "";
       const weekParts = String(value.weekKey || "").split(":");
       const startDate = weekParts[0] ? parseDate(weekParts[0]) : null;
       const endDate = weekParts[1] ? parseDate(weekParts[1]) : startDate ? new Date(startDate) : null;
@@ -289,16 +226,16 @@ export function CashActions({
         period: startDate && endDate ? `${formatDay(startDate)} - ${formatDay(endDate)}` : String(value.weekKey || "-"),
         closedBy: value.closed_by_name || "Operatore",
         closedAt: value.closed_at,
-        bankDeposit: money(value.bank_deposit),
+        bankDeposit: value.bank_deposit==null||value.bank_deposit===""?null:money(value.bank_deposit),
+        pettyCash: value.petty_cash==null||value.petty_cash===""?null:money(value.petty_cash),
         withdrawals: money(value.withdrawals),
         notes: String(value.notes || ""),
       };
     })
     .sort((a, b) => new Date(b.closedAt || 0).getTime() - new Date(a.closedAt || 0).getTime());
   const monthClosingsTotal = monthClosingRows.reduce((sum, row) => sum + row.amount, 0);
-  const monthVaultTotal = monthVaultRows.reduce((sum, row) => sum + row.amount, 0);
-  const monthBankDepositTotal = monthWeekCloseRows.reduce((sum, row) => sum + row.bankDeposit, 0);
-  const monthWeeklyWithdrawalsTotal = monthWeekCloseRows.reduce((sum, row) => sum + row.withdrawals, 0);
+  const monthVaultTotal = monthVaultRows.reduce((sum, row) => sum + Math.round(row.amount * 100), 0) / 100;
+
 
   async function saveWithdrawal(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
@@ -334,7 +271,18 @@ export function CashActions({
     router.refresh();
   }
 
+
+  const deposits=monthWeekCloseRows.map(r=>r.bankDeposit).filter(v=>v!=null)
+  const reserves=monthWeekCloseRows.map(r=>r.pettyCash).filter(v=>v!=null)
+
+  const displaySum=(values:number[])=>values.length?formatCurrency(sumRecorded(values) ?? 0):monthWeekCloseRows.length?"Non registrata":"—"
+  const coverage=(values:number[])=>!monthWeekCloseRows.length?"Nessuna settimana chiusa":(values.length<monthWeekCloseRows.length?"Parziale · ":"")+values.length+" su "+monthWeekCloseRows.length+" settimane"
+  function downloadMonth(){
+    monthlyReport({label:selectedMonthLabel,closed:!!monthClosed,weeks:monthWeekCloseRows,days:monthClosingRows,costs:monthVaultRows,paid:displaySum(deposits),reserve:displaySum(reserves),paidInfo:coverage(deposits),reserveInfo:coverage(reserves),declared:monthClosingsTotal,spent:monthVaultTotal}).save("Paradise-"+month+".pdf")
+  }
   async function closeMonth() {
+    if(monthClosed||closing)return
+
     const confirmEarly = monthIsStillOpen(month);
     setClosing(true);
     const response = await fetch("/api/cash/close-month", {
@@ -428,7 +376,7 @@ export function CashActions({
       </button>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {setDate(selectedDay);setOpen(true)}}
         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-black/15 px-3 text-sm font-semibold hover:bg-black/5"
       >
         <Plus className="size-4" />
@@ -437,9 +385,7 @@ export function CashActions({
       <button
         type="button"
         onClick={() => {
-          const defaultLocId = isResponsible ? (userSedeId ?? "") : (locations[0]?.id ?? "");
-          setSelectedWeekCloseLocationId(defaultLocId);
-          setWeekCloseModalOpen(true);
+          router.push("/cash?weekly=1&month="+month+"&day="+selectedDay);
         }}
         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold hover:bg-black/5"
       >
@@ -452,7 +398,7 @@ export function CashActions({
       </button>
       <button
         type="button"
-        onClick={() => setMonthCloseModalOpen(true)}
+        onClick={() => {setMonthCloseModalOpen(true)}}
         disabled={closing}
         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold hover:bg-black/5 disabled:opacity-50"
       >
@@ -462,12 +408,12 @@ export function CashActions({
 
       {monthCloseModalOpen ? (
         <CashModalPortal><div className={modalBackdropClass}>
-          <div className={`${modalPanelClass} sm:max-w-6xl`}>
+          <div role="dialog" aria-modal="true" aria-labelledby="cashDialogTitle" className={`${modalPanelClass} monthlyPanel sm:max-w-6xl`}>
             <div className="flex shrink-0 items-start justify-between gap-6 border-b border-black/10 bg-white px-6 py-5 sm:px-8 sm:py-7">
               <div>
                 <p className={modalEyebrowClass}>Controllo amministrativo · {selectedMonthLabel}</p>
-                <h2 className="mt-2 font-serif text-3xl leading-none sm:text-4xl">Chiusura del mese</h2>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-black/55">Rivedi chiusure settimanali, giornaliere e uscite prima della conferma definitiva.</p>
+                <h2 id="cashDialogTitle" className="mt-2 font-serif text-3xl leading-none sm:text-4xl">Chiusura del mese</h2>
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-black/55">Tutte le sedi · {monthClosingRows.length} chiusure giornaliere · {monthWeekCloseRows.length} settimanali</p>
               </div>
               <button type="button" onClick={() => setMonthCloseModalOpen(false)} aria-label="Chiudi" className="grid size-11 shrink-0 place-items-center border border-black/15 bg-white text-black transition hover:bg-black hover:text-white">
                 <X className="size-5" />
@@ -475,7 +421,7 @@ export function CashActions({
             </div>
 
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-6 sm:px-8 sm:py-8">
-              {monthStillOpen ? (
+              {monthStillOpen && !monthClosed ? (
                 <div className="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-800">
                   <AlertTriangle className="mt-0.5 size-5 shrink-0" />
                   <div>
@@ -485,13 +431,25 @@ export function CashActions({
                 </div>
               ) : null}
 
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <MonthSummaryCard icon={CalendarDays} label="Chiusure giornaliere" value={monthClosingRows.length.toString()} detail={formatCurrency(monthClosingsTotal)} />
-                <MonthSummaryCard icon={LockKeyhole} label="Chiusure settimanali" value={monthWeekCloseRows.length.toString()} detail={`Banca ${formatCurrency(monthBankDepositTotal)}`} />
-                <MonthSummaryCard icon={WalletCards} label="Spese / prelievi" value={monthVaultRows.length.toString()} detail={`-${formatCurrency(monthVaultTotal)}`} />
-                <MonthSummaryCard icon={ReceiptText} label="Netto controllato" value={formatCurrency(monthClosingsTotal - monthVaultTotal)} detail={`Settimane: ${formatCurrency(monthBankDepositTotal - monthWeeklyWithdrawalsTotal)}`} />
+              <div className="monthSplit">
+                <div className="monthLedger">
+                  <h3>Totale versato</h3>
+                  <strong>{displaySum(deposits)}</strong>
+                  <small>{coverage(deposits)}</small>
+                </div>
+                <div className="monthLedger petty">
+                  <h3>Piccola cassa</h3>
+                  <strong>{displaySum(reserves)}</strong>
+                  <small>{coverage(reserves)}</small>
+                </div>
               </div>
-
+              <p className="monthHint">I totali includono le settimane che terminano nel mese. Le spese sono già conteggiate nelle chiusure settimanali.</p>
+              {monthWeekCloseRows.length>0 && (reserves.length<monthWeekCloseRows.length || deposits.length<monthWeekCloseRows.length) && <div role="alert">Dati incompleti. Gli importi mancanti sono indicati nel dettaglio delle settimane.</div>}
+              <div className="monthFacts">
+                <span>Dichiarato <b>{formatCurrency(monthClosingsTotal)}</b></span>
+                <span>Spese e prelievi <b>{formatCurrency(monthVaultTotal)}</b></span>
+                <span>Netto del mese <b>{formatCurrency(monthClosingsTotal-monthVaultTotal)}</b></span>
+              </div>
               <MonthSection title="Chiusure settimanali">
                 {monthWeekCloseRows.length === 0 ? (
                   <EmptyMonthMessage text="Nessuna chiusura settimanale salvata per questo mese." />
@@ -503,7 +461,7 @@ export function CashActions({
                           <th className="px-4 py-3">Sede</th>
                           <th className="px-4 py-3">Periodo</th>
                           <th className="px-4 py-3">Chiusa da</th>
-                          <th className="px-4 py-3 text-right">Versato banca</th>
+                          <th className="px-4 py-3 text-right">Versato</th><th className="px-4 py-3 text-right">Piccola cassa</th>
                           <th className="px-4 py-3 text-right">Spese</th>
                         </tr>
                       </thead>
@@ -513,7 +471,8 @@ export function CashActions({
                             <td className="px-4 py-3 font-black">{row.locationName}</td>
                             <td className="px-4 py-3 text-black/60">{row.period}</td>
                             <td className="px-4 py-3 text-black/60">{row.closedBy}<br /><span className="text-black/35">{formatDateTime(row.closedAt)}</span></td>
-                            <td className="px-4 py-3 text-right font-black text-emerald-700">{formatCurrency(row.bankDeposit)}</td>
+                            <td className="px-4 py-3 text-right font-black text-emerald-700">{row.bankDeposit==null?"—":formatCurrency(row.bankDeposit)}</td>
+                            <td className="px-4 py-3 text-right">{row.pettyCash==null?"Non registrata":formatCurrency(row.pettyCash)}</td>
                             <td className="px-4 py-3 text-right font-black text-[#A74758]">-{formatCurrency(row.withdrawals)}</td>
                           </tr>
                         ))}
@@ -587,17 +546,18 @@ export function CashActions({
             </div>
 
             <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-black/10 bg-white px-6 py-4 sm:flex-row sm:justify-end sm:px-8">
+              <button type="button" className="monthPdf" onClick={downloadMonth}><Download size={17}/>Scarica PDF</button>
               <button type="button" onClick={() => setMonthCloseModalOpen(false)} className={secondaryButtonClass}>
                 Annulla
               </button>
               <button
                 type="button"
                 onClick={closeMonth}
-                disabled={closing}
+                disabled={closing||!!monthClosed}
                 className={primaryButtonClass}
               >
                 {closing ? <Loader2 className="size-4 animate-spin" /> : <LockKeyhole className="size-4" />}
-                Conferma chiusura mese
+                {monthClosed?"Mese chiuso":"Conferma chiusura mese"}
               </button>
             </div>
           </div>
@@ -606,11 +566,11 @@ export function CashActions({
 
       {open ? (
         <CashModalPortal><div className={modalBackdropClass}>
-          <form onSubmit={saveWithdrawal} className={`${modalPanelClass} sm:max-w-5xl`}>
+          <form onSubmit={saveWithdrawal} role="dialog" aria-modal="true" aria-labelledby="cashDialogTitle" className={`${modalPanelClass} sm:max-w-5xl`}>
             <div className="flex shrink-0 items-start justify-between gap-6 border-b border-black/10 bg-white px-6 py-5 sm:px-8 sm:py-7">
               <div>
                 <p className={modalEyebrowClass}>Cassaforte · Nuovo movimento</p>
-                <h2 className="mt-2 font-serif text-3xl leading-none sm:text-4xl">Nuovo prelievo</h2>
+                <h2 id="cashDialogTitle" className="mt-2 font-serif text-3xl leading-none sm:text-4xl">Nuovo prelievo</h2>
                 <p className="mt-3 max-w-xl text-sm leading-6 text-black/55">Registra il prelievo, indica la motivazione e allega il documento che ne certifica l’uscita.</p>
               </div>
               <button type="button" onClick={() => setOpen(false)} aria-label="Chiudi" className="grid size-11 shrink-0 place-items-center border border-black/15 bg-white text-black transition hover:bg-black hover:text-white">
@@ -736,12 +696,12 @@ export function CashActions({
 
       {manualOpen ? (
         <CashModalPortal><div className={modalBackdropClass}>
-          <form onSubmit={saveManualClosing} className={`${modalPanelClass} sm:max-w-4xl`}>
+          <form onSubmit={saveManualClosing} role="dialog" aria-modal="true" aria-labelledby="cashDialogTitle" className={`${modalPanelClass} sm:max-w-4xl`}>
             <div className="flex shrink-0 items-start justify-between gap-6 border-b border-black/10 bg-white px-6 py-5 sm:px-8 sm:py-7">
               <div>
                 <p className={modalEyebrowClass}>Cassa · Rettifica amministrativa</p>
-                <h2 className="mt-2 font-serif text-3xl leading-none sm:text-4xl">Aggiungi chiusura</h2>
-                <p className="mt-3 max-w-xl text-sm leading-6 text-black/55">Inserisci una chiusura mancante mantenendo traccia del salone e del lavoratore responsabile.</p>
+                <h2 id="cashDialogTitle" className="mt-2 font-serif text-3xl leading-none sm:text-4xl">Aggiungi chiusura</h2>
+                <p className="mt-3 max-w-xl text-sm leading-6 text-black/55">Scegli la sede, la data e chi ha effettuato la chiusura.</p>
               </div>
               <button type="button" onClick={() => setManualOpen(false)} aria-label="Chiudi" className="grid size-11 shrink-0 place-items-center border border-black/15 bg-white text-black transition hover:bg-black hover:text-white">
                 <X className="size-5" />
@@ -749,7 +709,7 @@ export function CashActions({
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 sm:px-8 sm:py-8">
-              <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+              <div className="dailyFields grid">
               <label className="block">
                 <span className={modalLabelClass}>Salone</span>
                 <select
@@ -797,7 +757,7 @@ export function CashActions({
                 </label>
               <label className="block sm:col-span-2">
                 <span className={modalLabelClass}>Nota amministrativa</span>
-                <textarea value={manualNotes} onChange={(event) => setManualNotes(event.target.value)} rows={3} placeholder="Esempio: inserita da admin per dimenticanza del lavoratore..." className={textAreaClass} />
+                <textarea value={manualNotes} onChange={(event) => setManualNotes(event.target.value)} rows={3} placeholder="Aggiungi una nota sulla chiusura…" className={textAreaClass} />
               </label>
               {suggested && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#FAF7F9] p-3 text-sm sm:col-span-2">
@@ -822,546 +782,14 @@ export function CashActions({
         </div></CashModalPortal>
       ) : null}
 
-      {weekCloseModalOpen ? (
-        <CashModalPortal><div className={modalBackdropClass}>
-          <div className={`${modalPanelClass} sm:max-w-5xl`}>
-            <div className="flex shrink-0 items-start justify-between gap-6 border-b border-black/10 bg-white px-6 py-5 sm:px-8 sm:py-7">
-              <div>
-                <p className={modalEyebrowClass}>Salone · Controllo settimanale</p>
-                <h2 className="mt-2 font-serif text-3xl leading-none sm:text-4xl">Chiusura settimanale</h2>
-                {(() => {
-                  const mon = new Date((weekKey || "") + "T00:00:00");
-                  const sun = new Date(mon);
-                  sun.setDate(sun.getDate() + 6);
-                  return (
-                    <p className="mt-3 text-sm text-black/55">
-                      Settimana dal <strong>{mon.toLocaleDateString("it-IT")}</strong> al <strong>{sun.toLocaleDateString("it-IT")}</strong>
-                    </p>
-                  );
-                })()}
-              </div>
-              <button
-                type="button"
-                onClick={() => setWeekCloseModalOpen(false)}
-                aria-label="Chiudi"
-                className="grid size-11 shrink-0 place-items-center border border-black/15 bg-white text-black transition hover:bg-black hover:text-white"
-              >
-                <X className="size-5" />
-              </button>
-            </div>
-
-            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-6 sm:px-8 sm:py-8">
-              <label className="block">
-                <span className="text-xs font-black uppercase text-black/40">Seleziona Salone</span>
-                <select
-                  value={selectedWeekCloseLocationId}
-                  onChange={(e) => {
-                    setSelectedWeekCloseLocationId(e.target.value);
-                  }}
-                  disabled={isResponsible}
-                  className={fieldClass}
-                  style={{ color: "#111017", WebkitTextFillColor: "#111017", backgroundColor: "#ffffff" }}
-                >
-                  <option value="" disabled>Seleziona salone</option>
-                  {locations.map((loc) => (
-                    <option key={loc.id} value={loc.id}>
-                      {loc.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <span className="text-xs font-black uppercase text-black/40">Data Inizio Chiusura</span>
-                  <input
-                    type="date"
-                    value={customStartDate}
-                    onChange={(e) => setCustomStartDate(e.target.value)}
-                    className={fieldClass}
-                    style={{ color: "#111017", WebkitTextFillColor: "#111017", backgroundColor: "#ffffff" }}
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-black uppercase text-black/40">Data Fine Chiusura</span>
-                  <input
-                    type="date"
-                    value={customEndDate}
-                    onChange={(e) => setCustomEndDate(e.target.value)}
-                    className={fieldClass}
-                    style={{ color: "#111017", WebkitTextFillColor: "#111017", backgroundColor: "#ffffff" }}
-                  />
-                </label>
-              </div>
-
-              {selectedWeekCloseLocationId && (() => {
-                const isStandardWeek = (() => {
-                  const mon = new Date((weekKey || "") + "T00:00:00");
-                  const sun = new Date(mon);
-                  sun.setDate(sun.getDate() + 6);
-                  const monStr = weekKey;
-                  const sunStr = `${sun.getFullYear()}-${String(sun.getMonth() + 1).padStart(2, "0")}-${String(sun.getDate()).padStart(2, "0")}`;
-                  return customStartDate === monStr && customEndDate === sunStr;
-                })();
-
-                const currentTargetWeekKey = isStandardWeek ? (weekKey || "") : `${customStartDate}:${customEndDate}`;
-
-                const locationClose = weekClosed.find(
-                  (wc: any) => wc.locationId === selectedWeekCloseLocationId && wc.weekKey === currentTargetWeekKey
-                );
-                const locationName = locations.find((l) => l.id === selectedWeekCloseLocationId)?.name || "Salone";
-
-                const startRange = new Date(customStartDate + "T00:00:00");
-                const endRange = new Date(customEndDate + "T23:59:59");
-
-                const weeklyClosings = allClosings.filter((c: any) => {
-                  const locId = c.user_location_id || c.location?.id;
-                  if (locId !== selectedWeekCloseLocationId) return false;
-                  const cDate = new Date(c.answers?.cash_date || c.created_at);
-                  return cDate >= startRange && cDate <= endRange;
-                });
-
-                const sortedClosings = [...weeklyClosings].sort((a, b) => {
-                  const dA = new Date(a.answers?.cash_date || a.created_at).getTime();
-                  const dB = new Date(b.answers?.cash_date || b.created_at).getTime();
-                  return dB - dA;
-                });
-
-                const weeklyVaultWithdrawals = vaultWithdrawals
-                  .filter((vw: any) => {
-                    const locId = vw.user_location_id || vw.location?.id;
-                    if (locId !== selectedWeekCloseLocationId) return false;
-                    const rawDate = vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.date] || vw.date || vw.created_at;
-                    const vwDate = typeof rawDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
-                      ? new Date(rawDate + "T00:00:00")
-                      : new Date(rawDate);
-                    return vwDate >= startRange && vwDate <= endRange;
-                  })
-                  .sort((a: any, b: any) => {
-                    const aDate = new Date(a.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.date] || a.date || a.created_at).getTime();
-                    const bDate = new Date(b.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.date] || b.date || b.created_at).getTime();
-                    return bDate - aDate;
-                  });
-
-                const totalWithdrawnWeek = sortedClosings.reduce(
-                  (sum, c) => sum + Number(c.answers?.cash_withdrawn || 0),
-                  0
-                );
-
-                const totalDeclaredWeek = totalWithdrawnWeek;
-
-                return (
-                  <div className="space-y-4">
-                    {locationClose ? (
-                      <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
-                        <div className="flex items-center gap-2 text-emerald-800 font-bold">
-                          <CheckCircle2 className="size-5 text-emerald-600" />
-                          <span>Settimana chiusa con successo</span>
-                        </div>
-                        <p className="mt-1 text-xs text-emerald-700">
-                          Chiusa da {locationClose.closed_by_name} il {new Date(locationClose.closed_at).toLocaleString("it-IT")}
-                        </p>
-                        
-                        <div className="mt-4 grid gap-3 grid-cols-3">
-                          <div className="rounded-xl bg-white p-3 border border-emerald-100">
-                            <span className="text-[10px] font-black uppercase text-black/35">Dichiarato Cassa</span>
-                            <p className="text-sm sm:text-base font-black mt-0.5">{totalDeclaredWeek.toLocaleString("it-IT", { style: "currency", currency: "EUR" })}</p>
-                          </div>
-                          <div className="rounded-xl bg-white p-3 border border-emerald-100">
-                            <span className="text-[10px] font-black uppercase text-black/35">Versato in Banca</span>
-                            <p className="text-sm sm:text-base font-black mt-0.5 text-emerald-700">{(locationClose.bank_deposit || 0).toLocaleString("it-IT", { style: "currency", currency: "EUR" })}</p>
-                          </div>
-                          <div className="rounded-xl bg-white p-3 border border-emerald-100">
-                            <span className="text-[10px] font-black uppercase text-black/35">Prelievi / Spese</span>
-                            <p className="text-sm sm:text-base font-black mt-0.5 text-amber-700">
-                              {locationClose.withdrawals > 0 ? "-" : ""}
-                              {(locationClose.withdrawals || 0).toLocaleString("it-IT", { style: "currency", currency: "EUR" })}
-                            </p>
-                          </div>
-                        </div>
-
-                        {locationClose.notes && (
-                          <div className="mt-3">
-                            <span className="text-[10px] font-black uppercase text-black/35">Note</span>
-                            <p className="text-xs mt-0.5 text-black/70 italic bg-white p-2 rounded-lg border border-emerald-100 whitespace-pre-wrap">{locationClose.notes}</p>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
-                        <p className="text-xs font-bold text-amber-800">
-                          La settimana selezionata per questo salone non è ancora stata chiusa.
-                        </p>
-                        <p className="text-xs text-amber-700 mt-1">
-                          Rivedi il dettaglio giornaliero qui sotto e dichiara la somma versata in banca per procedere.
-                        </p>
-                      </div>
-                    )}
-
-                    <div>
-                      <h3 className="text-xs font-black uppercase tracking-wider text-black/40 mb-2">Chiusure cassa del periodo</h3>
-                      {sortedClosings.length === 0 ? (
-                        <p className="text-xs text-black/45 italic py-2">Nessuna chiusura cassa registrata in questo periodo.</p>
-                      ) : (
-                        <div className="overflow-hidden border border-black/5 rounded-xl bg-[#FAF7F9]">
-                          <table className="w-full text-left border-collapse">
-                            <thead>
-                              <tr className="bg-black/5 text-[10px] font-black uppercase text-black/45">
-                                <th className="px-4 py-2">Data</th>
-                                <th className="px-4 py-2">Operatore</th>
-                                <th className="px-4 py-2 text-right">Dichiarato</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-black/5 text-xs">
-                              {sortedClosings.map((c: any) => {
-                                const rawDate = c.answers?.cash_date || c.date || c.created_at;
-                                const dateStr = new Date(rawDate).toLocaleDateString("it-IT", { weekday: "short", day: "2-digit", month: "2-digit" });
-                                const op = c.answers?._signature?.user_name || c.user?.name || "Lavoratore";
-                                const amt = Number(c.answers?.cash_withdrawn || 0);
-                                return (
-                                  <tr key={c.id}>
-                                    <td className="px-4 py-2 font-bold capitalize">{dateStr}</td>
-                                    <td className="px-4 py-2 text-black/60">{op}</td>
-                                    <td className="px-4 py-2 text-right font-black">{amt.toLocaleString("it-IT", { style: "currency", currency: "EUR" })}</td>
-                                  </tr>
-                                );
-                              })}
-                              <tr className="bg-black/5 font-black">
-                                <td colSpan={2} className="px-4 py-2">Totale Dichiarato Settimana</td>
-                                <td className="px-4 py-2 text-right text-[#A74758]">
-                                  {totalDeclaredWeek.toLocaleString("it-IT", { style: "currency", currency: "EUR" })}
-                                </td>
-                              </tr>
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-
-                    <div>
-                      <h3 className="text-xs font-black uppercase tracking-wider text-black/40 mb-2">Transazioni / prelievi del periodo</h3>
-                      {weeklyVaultWithdrawals.length === 0 ? (
-                        <p className="rounded-xl border border-dashed border-black/10 bg-[#FAF7F9] px-4 py-3 text-xs font-semibold text-black/40">
-                          Nessun prelievo o spesa registrata per questo salone nel periodo selezionato.
-                        </p>
-                      ) : (
-                        <div className="overflow-hidden rounded-xl border border-black/5 bg-white">
-                          <table className="w-full text-left border-collapse">
-                            <thead>
-                              <tr className="bg-black/5 text-[10px] font-black uppercase text-black/45">
-                                <th className="px-4 py-2">Data</th>
-                                <th className="px-4 py-2">Motivo</th>
-                                <th className="px-4 py-2">Operatore</th>
-                                <th className="px-4 py-2 text-right">Importo</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-black/5 text-xs">
-                              {weeklyVaultWithdrawals.map((vw: any) => {
-                                const rawDate = vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.date] || vw.date || vw.created_at;
-                                const dateStr = new Date(rawDate).toLocaleDateString("it-IT", { weekday: "short", day: "2-digit", month: "2-digit" });
-                                const amount = money(vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.amount] || vw.amount);
-                                const reason = String(vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.reason] || vw.reason || "Motivo non indicato");
-                                const operator = vw.answers?._signature?.user_name || vw.user?.name || "Operatore";
-                                return (
-                                  <tr key={vw.id}>
-                                    <td className="px-4 py-2 font-bold capitalize">{dateStr}</td>
-                                    <td className="px-4 py-2 text-black/65">{reason}</td>
-                                    <td className="px-4 py-2 text-black/50">{operator}</td>
-                                    <td className="px-4 py-2 text-right font-black text-amber-700">-{amount.toLocaleString("it-IT", { style: "currency", currency: "EUR" })}</td>
-                                  </tr>
-                                );
-                              })}
-                              <tr className="bg-black/5 font-black">
-                                <td colSpan={3} className="px-4 py-2">Totale transazioni / prelievi</td>
-                                <td className="px-4 py-2 text-right text-amber-700">
-                                  -{weeklyVaultWithdrawals.reduce((sum: number, vw: any) => sum + money(vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.amount] || vw.amount), 0).toLocaleString("it-IT", { style: "currency", currency: "EUR" })}
-                                </td>
-                              </tr>
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-
-                    {!locationClose ? (
-                      <div className="space-y-3 pt-1">
-                        <div className="grid gap-3 grid-cols-2">
-                          <label className="block">
-                            <span className="text-xs font-black uppercase text-black/40">Importo Versato in Banca (€)</span>
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              step="0.01"
-                              placeholder={(totalDeclaredWeek - (parseFloat(withdrawalsAmt.replace(",", ".")) || 0)).toString()}
-                              value={bankDeposit}
-                              onChange={(e) => setBankDeposit(e.target.value)}
-                              className={fieldClass}
-                              style={{ color: "#111017", WebkitTextFillColor: "#111017", backgroundColor: "#ffffff" }}
-                            />
-                          </label>
-
-                          <label className="block">
-                            <span className="text-xs font-black uppercase text-black/40">Spese / Prelievi (€)</span>
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              step="0.01"
-                              placeholder="0"
-                              value={withdrawalsAmt}
-                              onChange={(e) => setWithdrawalsAmt(e.target.value)}
-                              className={fieldClass}
-                              style={{ color: "#111017", WebkitTextFillColor: "#111017", backgroundColor: "#ffffff" }}
-                            />
-                          </label>
-                        </div>
-
-                        <label className="block">
-                          <span className="text-xs font-black uppercase text-black/40">Note Amministrative</span>
-                          <textarea
-                            rows={2}
-                            placeholder="Esempio: Versato l'intero importo, discrepanze riscontrate..."
-                            value={weekCloseNotes}
-                            onChange={(e) => setWeekCloseNotes(e.target.value)}
-                            className={textAreaClass}
-                            style={{ color: "#111017", WebkitTextFillColor: "#111017", backgroundColor: "#ffffff" }}
-                          />
-                        </label>
-
-                        {/* Dynamic discrepancy preview box */}
-                        {(() => {
-                          const prelieviVal = withdrawalsAmt === "" ? 0 : Math.abs(parseFloat(withdrawalsAmt.replace(",", ".")));
-                          const calculatedPrelievi = isNaN(prelieviVal) ? 0 : prelieviVal;
-                          const depositVal = bankDeposit === "" ? (totalDeclaredWeek - calculatedPrelievi) : parseFloat(bankDeposit.replace(",", "."));
-                          const calculatedDeposit = isNaN(depositVal) ? 0 : depositVal;
-                          
-                          const totalRemoved = calculatedDeposit + calculatedPrelievi;
-                          const diff = totalRemoved - totalDeclaredWeek;
-
-                          return (
-                            <div className="rounded-2xl border border-black/5 bg-[#FAF7F9] p-3 space-y-1.5">
-                              <p className="text-[10px] font-black uppercase tracking-wider text-black/40">Anteprima Chiusura</p>
-                              <div className="flex justify-between text-xs">
-                                <span className="text-black/60">Somma Dichiarata in Cassa:</span>
-                                <span className="font-bold">{totalDeclaredWeek.toLocaleString("it-IT", { style: "currency", currency: "EUR" })}</span>
-                              </div>
-                              <div className="flex justify-between text-xs">
-                                <span className="text-black/60">Totale Rimosso (Banca + Prelievi):</span>
-                                <span className="font-bold">{totalRemoved.toLocaleString("it-IT", { style: "currency", currency: "EUR" })}</span>
-                              </div>
-                              <div className="border-t border-black/5 pt-1.5 flex justify-between text-xs font-bold">
-                                <span>Discrepanza / Differenza:</span>
-                                <span className={diff > 0.01 ? "text-emerald-700" : diff < -0.01 ? "text-red-600" : "text-black/50"}>
-                                  {(diff > 0 ? "+" : "") + diff.toLocaleString("it-IT", { style: "currency", currency: "EUR" })}
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })()}
-
-                        <div className="grid gap-3 sm:grid-cols-2 pt-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const prelieviAmt = withdrawalsAmt === "" ? 0 : Math.abs(parseFloat(withdrawalsAmt.replace(",", ".")));
-                              const calculatedPrelievi = isNaN(prelieviAmt) ? 0 : prelieviAmt;
-                              const depositAmt = bankDeposit === "" ? (totalDeclaredWeek - calculatedPrelievi) : parseFloat(bankDeposit.replace(",", "."));
-                              const calculatedDeposit = isNaN(depositAmt) ? 0 : depositAmt;
-                              generateWeeklyClosePdf(
-                                locationName,
-                                currentTargetWeekKey || "",
-                                "Anteprima",
-                                new Date().toISOString(),
-                                calculatedDeposit,
-                                calculatedPrelievi,
-                                weekCloseNotes,
-                                sortedClosings,
-                                weeklyVaultWithdrawals
-                              );
-                            }}
-                            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-black/10 bg-white px-4 text-sm font-black text-black transition hover:bg-black/5"
-                          >
-                            Stampa PDF Anteprima
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const prelieviAmt = withdrawalsAmt === "" ? 0 : Math.abs(parseFloat(withdrawalsAmt.replace(",", ".")));
-                              const calculatedPrelievi = isNaN(prelieviAmt) ? 0 : prelieviAmt;
-                              const depositAmt = bankDeposit === "" ? (totalDeclaredWeek - calculatedPrelievi) : parseFloat(bankDeposit.replace(",", "."));
-                              const calculatedDeposit = isNaN(depositAmt) ? 0 : depositAmt;
-                              if (isNaN(calculatedDeposit) || isNaN(calculatedPrelievi)) {
-                                alert("Inserisci un importo valido.");
-                                return;
-                              }
-                              setSavingWeekClose(true);
-                              const breakdown = sortedClosings.map((c: any) => ({
-                                date: new Date(c.answers?.cash_date || c.created_at).toLocaleDateString("it-IT"),
-                                amount: Number(c.answers?.cash_withdrawn || 0),
-                                operator: c.answers?._signature?.user_name || c.user?.name || "Lavoratore"
-                              }));
-                              const transactionBreakdown = weeklyVaultWithdrawals.map((vw: any) => ({
-                                date: new Date(vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.date] || vw.date || vw.created_at).toLocaleDateString("it-IT"),
-                                amount: money(vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.amount] || vw.amount),
-                                reason: String(vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.reason] || vw.reason || "Motivo non indicato"),
-                                operator: vw.answers?._signature?.user_name || vw.user?.name || "Operatore",
-                              }));
-                              const response = await fetch("/api/cash/close-week", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  weekKey: currentTargetWeekKey,
-                                  locationId: selectedWeekCloseLocationId,
-                                  bankDeposit: calculatedDeposit,
-                                  withdrawals: calculatedPrelievi,
-                                  notes: weekCloseNotes,
-                                  dailyBreakdown: breakdown,
-                                  transactionBreakdown
-                                })
-                              });
-                              setSavingWeekClose(false);
-                              if (!response.ok) {
-                                alert("Errore durante il salvataggio della chiusura.");
-                                return;
-                              }
-                              const doc = generateWeeklyClosePdf(
-                                locationName,
-                                currentTargetWeekKey || "",
-                                "Chiusura",
-                                new Date().toISOString(),
-                                calculatedDeposit,
-                                calculatedPrelievi,
-                                weekCloseNotes,
-                                sortedClosings,
-                                weeklyVaultWithdrawals
-                              );
-                              if (doc) {
-                                try {
-                                  const uploadResponse = await fetch("/api/cash/weekly-close-pdf", {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({
-                                      locationId: selectedWeekCloseLocationId,
-                                      weekKey: currentTargetWeekKey,
-                                      locationName,
-                                      monthLabel: monthDisplayLabel(month),
-                                      pdfBase64: doc.output("datauristring"),
-                                    }),
-                                  });
-                                  if (!uploadResponse.ok) {
-                                    const uploadData = await uploadResponse.json().catch(() => ({}));
-                                    alert(uploadData.error || "Chiusura salvata, ma caricamento PDF su Drive non riuscito.");
-                                  }
-                                } catch {
-                                  alert("Chiusura salvata, ma caricamento PDF su Drive non riuscito.");
-                                }
-                              }
-                              setWeekCloseModalOpen(false);
-                              setBankDeposit("");
-                              setWithdrawalsAmt("");
-                              setWeekCloseNotes("");
-                              router.refresh();
-                            }}
-                            disabled={savingWeekClose}
-                            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#A74758] px-4 text-sm font-black text-white hover:bg-[#8f3c4b] disabled:opacity-50"
-                          >
-                            {savingWeekClose ? <Loader2 className="size-4 animate-spin" /> : null}
-                            Salva e Chiudi Settimana
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="grid gap-3 sm:grid-cols-2 pt-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            generateWeeklyClosePdf(
-                              locationName,
-                              currentTargetWeekKey || "",
-                              locationClose.closed_by_name || "Admin",
-                              locationClose.closed_at,
-                              locationClose.bank_deposit || 0,
-                              locationClose.withdrawals || 0,
-                              locationClose.notes || "",
-                              sortedClosings,
-                              weeklyVaultWithdrawals
-                            );
-                          }}
-                          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#A74758] px-4 text-sm font-black text-white hover:bg-[#8f3c4b]"
-                        >
-                          Scarica PDF Chiusura
-                        </button>
-                        
-                        {!isResponsible && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!confirm("Sei sicuro di voler riaprire questa settimana per questo salone? L'importo in banca verrà cancellato e la disponibilità cassa verrà ripristinata.")) return;
-                              setReopeningWeek(true);
-                              const response = await fetch("/api/cash/close-week", {
-                                method: "DELETE",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  weekKey: currentTargetWeekKey,
-                                  locationId: selectedWeekCloseLocationId
-                                })
-                              });
-                              setReopeningWeek(false);
-                              if (!response.ok) {
-                                alert("Errore durante la riapertura.");
-                                return;
-                              }
-                              router.refresh();
-                            }}
-                            disabled={reopeningWeek}
-                            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 text-sm font-black text-red-700 hover:bg-red-100 disabled:opacity-50"
-                          >
-                            {reopeningWeek ? <Loader2 className="size-4 animate-spin" /> : null}
-                            Riapri Settimana
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-          </div>
-        </div></CashModalPortal>
-      ) : null}
     </div>
     </>
   );
 }
 
-function MonthSummaryCard({
-  icon: Icon,
-  label,
-  value,
-  detail,
-}: {
-  icon: typeof CalendarDays;
-  label: string;
-  value: string;
-  detail: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-black/5 bg-[#FAF7F9] p-4">
-      <div className="flex items-center gap-2 text-[#A74758]">
-        <Icon className="size-4" />
-        <span className="text-[10px] font-black uppercase tracking-[0.14em]">{label}</span>
-      </div>
-      <p className="mt-3 text-2xl font-black text-[#111017]">{value}</p>
-      <p className="mt-1 text-xs font-bold text-black/45">{detail}</p>
-    </div>
-  );
-}
-
 function MonthSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-3">
-      <h3 className="text-xs font-black uppercase tracking-[0.18em] text-black/40">{title}</h3>
-      {children}
-    </section>
+    <section className="monthDetail"><h3>{title}</h3>{children}</section>
   );
 }
 
@@ -1371,202 +799,4 @@ function EmptyMonthMessage({ text }: { text: string }) {
       {text}
     </p>
   );
-}
-
-function generateWeeklyClosePdf(
-  locationName: string,
-  weekKey: string,
-  closedByName: string,
-  closedAt: string,
-  bankDeposit: number,
-  withdrawals: number,
-  notes: string,
-  closings: any[],
-  vaults: any[] = []
-) {
-  const doc = new jsPDF({
-    orientation: "portrait",
-    unit: "mm",
-    format: "a4"
-  });
-
-  // Title
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(20);
-  doc.setTextColor(167, 71, 88); // #A74758
-  doc.text("PARADISE", 15, 20);
-  
-  doc.setFontSize(10);
-  doc.setTextColor(120, 120, 120);
-  doc.text("Staff Hub - Chiusura Settimanale Cassa", 15, 25);
-
-  // Divider line
-  doc.setDrawColor(220, 220, 220);
-  doc.line(15, 28, 195, 28);
-
-  // Meta Info
-  doc.setFontSize(11);
-  doc.setTextColor(50, 50, 50);
-  doc.setFont("helvetica", "bold");
-  doc.text("Dettagli Sede e Periodo:", 15, 38);
-  
-  doc.setFont("helvetica", "normal");
-  doc.text(`Salone / Sede:`, 15, 45);
-  doc.setFont("helvetica", "bold");
-  doc.text(locationName, 50, 45);
-
-  doc.setFont("helvetica", "normal");
-  doc.text(`Settimana del:`, 15, 52);
-  doc.setFont("helvetica", "bold");
-  doc.text(weekKey, 50, 52);
-
-  doc.setFont("helvetica", "normal");
-  doc.text(`Operatore:`, 15, 59);
-  doc.setFont("helvetica", "bold");
-  doc.text(closedByName, 50, 59);
-
-  doc.setFont("helvetica", "normal");
-  doc.text(`Data Chiusura:`, 15, 66);
-  doc.setFont("helvetica", "bold");
-  const closeDateFormatted = closedAt ? new Date(closedAt).toLocaleString("it-IT") : new Date().toLocaleString("it-IT");
-  doc.text(closeDateFormatted, 50, 66);
-
-  // Table of days
-  doc.setFont("helvetica", "bold");
-  doc.text("CHIUSURE CASSA DEL PERIODO:", 15, 80);
-
-  // Table header
-  doc.setFillColor(240, 240, 240);
-  doc.rect(15, 85, 180, 8, "F");
-  doc.setFontSize(10);
-  doc.setTextColor(80, 80, 80);
-  doc.text("Data", 18, 90.5);
-  doc.text("Operatore", 60, 90.5);
-  doc.text("Importo Dichiarato", 160, 90.5, { align: "right" });
-
-  let y = 98;
-  let totalDeclared = 0;
-
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(30, 30, 30);
-  
-  closings.forEach((c) => {
-    const rawDate = c.answers?.cash_date || c.date || c.created_at;
-    const dateFormatted = new Date(rawDate).toLocaleDateString("it-IT");
-    const opName = c.answers?._signature?.user_name || c.user?.name || "Lavoratore";
-    const amount = Number(c.answers?.cash_withdrawn || 0);
-    totalDeclared += amount;
-
-    doc.text(dateFormatted, 18, y);
-    doc.text(opName, 60, y);
-    doc.text(amount.toLocaleString("it-IT", { style: "currency", currency: "EUR" }), 180, y, { align: "right" });
-    
-    doc.setDrawColor(245, 245, 245);
-    doc.line(15, y + 2.5, 195, y + 2.5);
-    y += 8;
-  });
-
-  if (vaults.length > 0) {
-    y += 7;
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(50, 50, 50);
-    doc.text("TRANSAZIONI / PRELIEVI DEL PERIODO:", 15, y);
-    y += 5;
-
-    doc.setFillColor(250, 247, 249);
-    doc.rect(15, y, 180, 8, "F");
-    doc.setFontSize(10);
-    doc.setTextColor(80, 80, 80);
-    doc.text("Data", 18, y + 5.5);
-    doc.text("Motivo", 48, y + 5.5);
-    doc.text("Operatore", 125, y + 5.5);
-    doc.text("Importo", 180, y + 5.5, { align: "right" });
-    y += 13;
-
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(30, 30, 30);
-    vaults.forEach((vw) => {
-      if (y > 250) {
-        doc.addPage();
-        y = 20;
-      }
-      const rawDate = vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.date] || vw.date || vw.created_at;
-      const dateFormatted = new Date(rawDate).toLocaleDateString("it-IT");
-      const reason = String(vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.reason] || vw.reason || "Motivo non indicato");
-      const opName = vw.answers?._signature?.user_name || vw.user?.name || "Operatore";
-      const amount = money(vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.amount] || vw.amount);
-
-      doc.text(dateFormatted, 18, y);
-      doc.text(doc.splitTextToSize(reason, 72)[0] || "-", 48, y);
-      doc.text(doc.splitTextToSize(opName, 34)[0] || "-", 125, y);
-      doc.text(`-${amount.toLocaleString("it-IT", { style: "currency", currency: "EUR" })}`, 180, y, { align: "right" });
-      doc.setDrawColor(245, 245, 245);
-      doc.line(15, y + 2.5, 195, y + 2.5);
-      y += 8;
-    });
-  }
-
-  // Total block
-  y += 5;
-  doc.setDrawColor(200, 200, 200);
-  doc.line(15, y, 195, y);
-  
-  y += 8;
-  doc.setFont("helvetica", "bold");
-  doc.text("Totale cassa dichiarato nella settimana:", 15, y);
-  doc.text(totalDeclared.toLocaleString("it-IT", { style: "currency", currency: "EUR" }), 180, y, { align: "right" });
-
-  y += 8;
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(167, 71, 88);
-  doc.text("IMPORTO VERSATO IN BANCA:", 15, y);
-  doc.text(bankDeposit.toLocaleString("it-IT", { style: "currency", currency: "EUR" }), 180, y, { align: "right" });
-
-  y += 8;
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(217, 119, 6); // Amber color for expenses/withdrawals
-  doc.text("PRELIEVI / SPESE SETTIMANALI:", 15, y);
-  const absWithdrawals = Math.abs(withdrawals);
-  const formattedWithdrawals = absWithdrawals > 0 ? `-${absWithdrawals.toLocaleString("it-IT", { style: "currency", currency: "EUR" })}` : absWithdrawals.toLocaleString("it-IT", { style: "currency", currency: "EUR" });
-  doc.text(formattedWithdrawals, 180, y, { align: "right" });
-
-  // Discrepancy
-  const totalRemoved = bankDeposit + absWithdrawals;
-  const discrepancy = totalRemoved - totalDeclared;
-  if (Math.abs(discrepancy) > 0.01) {
-    y += 8;
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(220, 50, 50);
-    doc.text("Discrepanza / Differenza:", 15, y);
-    doc.text((discrepancy > 0 ? "+" : "") + discrepancy.toLocaleString("it-IT", { style: "currency", currency: "EUR" }), 180, y, { align: "right" });
-  }
-
-  // Notes
-  if (notes) {
-    y += 15;
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(11);
-    doc.setTextColor(50, 50, 50);
-    doc.text("Note Amministrative:", 15, y);
-    
-    y += 6;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.setTextColor(100, 100, 100);
-    doc.text(notes, 15, y, { maxWidth: 170 });
-  }
-
-  // Footer / Signatures
-  y = 265;
-  doc.setDrawColor(220, 220, 220);
-  doc.line(15, y, 195, y);
-  
-  doc.setFontSize(8);
-  doc.setTextColor(150, 150, 150);
-  doc.text("Paradise Staff Hub - Generato Automaticamente", 15, y + 6);
-  doc.text(`Data Stampa: ${new Date().toLocaleString("it-IT")}`, 150, y + 6);
-
-  const filename = `chiusura_settimanale_${locationName.replace(/[^a-zA-Z0-9]/g, "_").toLowerCase()}_${weekKey}.pdf`;
-  doc.save(filename);
-  return doc;
 }

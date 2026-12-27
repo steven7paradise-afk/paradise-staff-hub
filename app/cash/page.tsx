@@ -1,3 +1,4 @@
+import {CashFilters} from "@/components/finance/filters"
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import {
@@ -24,7 +25,8 @@ import { AppShell } from "@/components/app-shell";
 import { CashSubmissions } from "@/components/cash-submissions";
 import { archivePrefix, isCashAdmin, readArchive, submission, type CashSubmission } from "@/lib/cash-archive";
 import { CashActions } from "@/components/cash-actions";
-import { CashHistory } from "@/components/cash-history";
+import { Weekly } from "@/components/finance/weekly";
+import { weeklyData } from "@/lib/weekly-data";
 import { CashReviewActions } from "@/components/cash-review-actions";
 import { CashClosingAmountEditor } from "@/components/cash-closing-amount-editor";
 import "./cash.css";
@@ -209,7 +211,7 @@ function vaultWithdrawalRecordToResponse(record: any) {
   };
 }
 
-export default async function CashDashboardPage(props: { searchParams: Promise<{ month?: string; day?: string; vault?: string; movements?: string }> }) {
+export default async function CashDashboardPage(props: { searchParams: Promise<{ weekly?: string; month?: string; day?: string; vault?: string; movements?: string }> }) {
   const searchParams = await props.searchParams;
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
@@ -256,6 +258,10 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
 
   const weekKey = getWeekKey(selectedDayStart);
 
+  if(searchParams.weekly==="1" && accessUser && ["ZERO","SUPER_ADMIN","ADMIN","RESPONSABILE"].includes(accessUser.role)){
+    const data=await weeklyData(accessUser.role==="RESPONSABILE"?session.user.sedeId||"none":null)
+    return <Weekly {...data} weekKey={weekKey} back={`/cash?${cashQueryBase}`}/>
+  }
   const [locations, cashClosingRows, vaultWithdrawalRows, monthClose, selectedDayLogs, users, allWeekCloses, scheduleEntries, allMonthCloses] = await Promise.all([
     prisma.location.findMany({
       where: {
@@ -352,8 +358,8 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
     const accountingDate = vaultAccountingDate(response);
     return accountingDate >= start && accountingDate < end;
   });
-  const visibleVaultWithdrawals = showAllVaultWithdrawals ? vaultWithdrawals : vaultWithdrawals.slice(0, 3);
-  const vaultToggleHref = `/cash?${cashQueryBase}${movementQuery}${showAllVaultWithdrawals ? "" : "&vault=all"}#prelievi-autorizzati`;
+  const visibleVaultWithdrawals = vaultWithdrawals;
+
 
   const responses = latestClosingsByLocationDay(closingRecords.filter((response) => {
     const accountingDate = cashAccountingDate(response);
@@ -423,7 +429,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
   const allClosedMonths = Array.isArray(allMonthCloses) ? allMonthCloses : [];
   const sortedClosedMonths = [...allClosedMonths].sort((a, b) => b.month.localeCompare(a.month));
   const latestClosedMonth = sortedClosedMonths[0]?.month || null; // es. "2026-06"
-  
+
   let openPeriodStart: Date | null = null;
   if (latestClosedMonth) {
     const parts = latestClosedMonth.split("-");
@@ -460,10 +466,11 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
   const allTimeResponses = latestClosingsByLocationDay(closingRecords.filter((response) => {
     const accountingDate = cashAccountingDate(response);
     if (accountingDate >= end) return false;
-    
+
     if (openPeriodStart) {
       if (accountingDate >= openPeriodStart) return true;
       const inActiveWeek = allTimeWeekCloses.some((setting) => {
+        if(setting.key.split(":")[1]!==response.user_location_id)return false;
         const value = setting.value as any;
         if (!value?.weekKey) return false;
         const parts = value.weekKey.split(":");
@@ -471,7 +478,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
         let endRange: Date;
         if (parts.length === 1) {
           endRange = new Date(startRange);
-          endRange.setDate(endRange.getDate() + 7);
+          endRange.setDate(endRange.getDate() + 6); endRange.setHours(23,59,59,999);
         } else {
           endRange = new Date(parts[1] + "T23:59:59");
         }
@@ -485,10 +492,11 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
   const allTimeVaultWithdrawals = vaultWithdrawalRecords.filter((response) => {
     const accountingDate = vaultAccountingDate(response);
     if (accountingDate >= end) return false;
-    
+
     if (openPeriodStart) {
       if (accountingDate >= openPeriodStart) return true;
       const inActiveWeek = allTimeWeekCloses.some((setting) => {
+        if(setting.key.split(":")[1]!==response.user_location_id)return false;
         const value = setting.value as any;
         if (!value?.weekKey) return false;
         const parts = value.weekKey.split(":");
@@ -496,7 +504,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
         let endRange: Date;
         if (parts.length === 1) {
           endRange = new Date(startRange);
-          endRange.setDate(endRange.getDate() + 7);
+          endRange.setDate(endRange.getDate() + 6); endRange.setHours(23,59,59,999);
         } else {
           endRange = new Date(parts[1] + "T23:59:59");
         }
@@ -526,27 +534,27 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
     const locId = vw.user_location_id;
     const rawDate = vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.date] || vw.date;
     const vwDate = rawDate ? new Date(rawDate + "T00:00:00") : new Date(vw.created_at);
-    
+
     const isClosed = allTimeWeekCloses.some((setting) => {
       const value = setting.value as any;
       if (!value?.weekKey) return false;
       const keyParts = setting.key.split(":");
       const settingLocationId = keyParts[1];
       if (settingLocationId !== locId) return false;
-      
+
       const parts = value.weekKey.split(":");
       const startRange = new Date(parts[0] + "T00:00:00");
       let endRange: Date;
       if (parts.length === 1) {
         endRange = new Date(startRange);
-        endRange.setDate(endRange.getDate() + 7);
+        endRange.setDate(endRange.getDate() + 6); endRange.setHours(23,59,59,999);
       } else {
         endRange = new Date(parts[1] + "T23:59:59");
       }
-      
+
       return vwDate >= startRange && vwDate <= endRange;
     });
-    
+
     if (isClosed) {
       return sum + moneyValue(vw.answers?.[VAULT_WITHDRAWAL_FIELD_IDS.amount] || vw.amount || 0);
     }
@@ -554,7 +562,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
   }, 0);
 
   const netCash = totalWithdrawnCumulative - totalVaultOutCumulative - totalBankDepositsCumulative - totalWeeklyWithdrawalsCumulative + totalClosedVaultOutCumulative;
-  
+
   // Filtra le chiusure settimanali che ricadono nel mese corrente (usando la domenica di fine settimana)
   const monthWeekCloses = weekClosesList.filter((setting) => {
     const value = setting.value as any;
@@ -800,6 +808,19 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
           </div>
         </nav>
 
+        <div className="cash-monthly grid gap-x-6 rounded-xl border border-black/10 bg-white px-4 dark:border-white/15 sm:grid-cols-3 sm:px-6">
+          {[
+            [availabilityHref, "Disponibilità saloni", formatMoney(netCash)],
+            [monthlyClosingsHref, "Prelevato · " + monthLabel, formatMoney(totalWithdrawn)],
+            [vaultOutHref, "Uscite · " + monthLabel, formatMoney(totalVaultOut)],
+          ].map(([href, label, value]) => (
+            <Link key={href} href={href} className="group flex flex-wrap items-center justify-between gap-1 border-b border-black/10 py-3 last:border-0 sm:block sm:border-0 sm:py-4">
+              <span className="flex items-center gap-2 text-sm opacity-80 group-hover:underline">{label}<ArrowRight className="size-3.5" /></span>
+              <strong className="text-lg tracking-tight sm:text-xl">{value}</strong>
+            </Link>
+          ))}
+        </div>
+
         <section id="dettaglio-giorno" className="cash-daily scroll-mt-5 overflow-hidden rounded-2xl border border-black/10 bg-white dark:border-white/15">
           <div className="grid lg:grid-cols-[1.15fr_1fr]">
             <div key={selectedDayKey} className="cash-day-summary min-w-0 p-4 sm:p-7">
@@ -874,8 +895,8 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
               weekClosed={isResponsible ? (weekCloseValue ? [weekCloseValue] : []) : currentWeekCloses.map(c => c.value)}
               locations={locations.map((location) => ({ id: location.id, name: location.name }))}
               users={users.map((user) => ({ id: user.id, name: user.name, locationId: user.sede_id }))}
-              allClosings={closingRecords}
-              vaultWithdrawals={vaultWithdrawalRecords}
+              allClosings={latestClosingsByLocationDay(closingRecords).map(({user,location,...row})=>row)}
+              vaultWithdrawals={vaultWithdrawalRecords.map(({user,location,...row})=>row)}
               monthWeekCloses={monthWeekCloses.map((setting) => ({ key: setting.key, value: setting.value }))}
               isResponsible={isResponsible}
               userSedeId={session.user.sedeId ?? null}
@@ -888,24 +909,12 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
           </div>
         </section>
 
-        <div className="cash-monthly grid gap-x-6 rounded-xl border border-black/10 bg-white px-4 dark:border-white/15 sm:grid-cols-3 sm:px-6">
-          {[
-            [availabilityHref, "Disponibilità saloni", formatMoney(netCash)],
-            [monthlyClosingsHref, "Prelevato · " + monthLabel, formatMoney(totalWithdrawn)],
-            [vaultOutHref, "Uscite · " + monthLabel, formatMoney(totalVaultOut)],
-          ].map(([href, label, value]) => (
-            <Link key={href} href={href} className="group flex flex-wrap items-center justify-between gap-1 border-b border-black/10 py-3 last:border-0 sm:block sm:border-0 sm:py-4">
-              <span className="flex items-center gap-2 text-sm opacity-80 group-hover:underline">{label}<ArrowRight className="size-3.5" /></span>
-              <strong className="text-lg tracking-tight sm:text-xl">{value}</strong>
-            </Link>
-          ))}
-        </div>
-
         <section id="timbrature" className="cash-report scroll-mt-6">
           <div className="cash-heading">
             <h2><Clock3 />Chiusure e timbrature</h2>
             <span className="first-letter:uppercase">{selectedDayLabel}</span>
           </div>
+          <CashFilters key={cashQueryBase+movementQuery+vaultFilter} month={selectedMonth}/>
           {canArchive && (
             <CashSubmissions
               key={JSON.stringify(submissions)}
@@ -922,7 +931,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
               const notes = answer(response, CASH_CLOSING_FIELD_IDS.notes);
               const signed = answer(response, "_signature")?.signed_at;
               return (
-                <article key={response.id} id={`chiusura-${response.id}`} className="scroll-mt-6">
+                <article data-cash-site={response.user_location_name} key={response.id} id={`chiusura-${response.id}`} className="scroll-mt-6">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h3 className="text-lg font-bold">{response.user_location_name || response.location?.name || "Sede non indicata"}</h3>
@@ -975,6 +984,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
             <h2><Store />Disponibilità per sede</h2>
             <span className="first-letter:uppercase">{monthLabel} · {locations.length} sedi</span>
           </div>
+          <CashFilters key={cashQueryBase+movementQuery+vaultFilter} month={selectedMonth}/>
           <div className="cash-balance">
             <div className="cash-total">
               <CashArtwork />
@@ -1000,7 +1010,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
             <span>Sede</span><span>Prelevato</span><span>Uscite</span><span>Netto</span><span>Chiusura {shortDay}</span>
           </div>
           {storeRows.map(row => (
-            <details key={row.location.id} className="cash-entry">
+            <details data-cash-site={row.location.name} key={row.location.id} className="cash-entry">
               <summary className="cash-store-line">
                 <span className="cash-place"><strong>{row.location.name}</strong>
                   <small>{row.responses.length} chiusure{row.discrepancies.length ? ` · ${row.discrepancies.length} con fondo diverso` : ""}</small>
@@ -1033,10 +1043,11 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
             <h2><Vault />Prelievi autorizzati</h2>
             <span>{monthLabel} · <strong>{formatMoney(totalVaultOut)}</strong></span>
           </div>
+          <CashFilters key={cashQueryBase+movementQuery+vaultFilter} month={selectedMonth}/>
           {visibleVaultWithdrawals.map(response => {
             const receipt = answer(response, VAULT_WITHDRAWAL_FIELD_IDS.receipt);
             return (
-              <article key={response.id} className="cash-withdrawal">
+              <article data-cash-site={response.user_location_name} key={response.id} className="cash-withdrawal">
                 <div>
                   <strong>{response.user_location_name || response.location?.name || "Sede non indicata"}</strong>
                   <p>{vaultAccountingDate(response).toLocaleDateString("it-IT", {day:"numeric", month:"short", year:"numeric"})} · {signatureName(response)}</p>
@@ -1051,23 +1062,13 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
             );
           })}
           {!vaultWithdrawals.length && <p className="px-5 pb-5 text-sm">Nessun prelievo registrato nel mese.</p>}
-          {vaultWithdrawals.length > 3 ? (
-            <div className="flex flex-col items-center gap-2 border-t border-black/5 bg-[#FAF7F9] px-5 py-4 sm:flex-row sm:justify-between">
-              <p className="text-xs font-semibold text-black/45">
-                {showAllVaultWithdrawals ? `Stai vedendo tutti i ${vaultWithdrawals.length} prelievi del mese.` : `Mostrati i 3 prelievi più recenti su ${vaultWithdrawals.length}.`}
-              </p>
-              <Link href={vaultToggleHref} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[#111017] px-5 text-xs font-black text-white transition hover:bg-black">
-                {showAllVaultWithdrawals ? "Mostra solo gli ultimi 3" : `Vedi gli altri ${vaultWithdrawals.length - 3}`}
-                {showAllVaultWithdrawals ? <ChevronLeft className="size-4 rotate-90" /> : <ChevronRight className="size-4 rotate-90" />}
-              </Link>
-            </div>
-          ) : null}
         </section>
 
         <section id="movimenti-cassa" className="cash-report scroll-mt-6">
           <div className="cash-heading">
             <h2><ArrowLeftRight />Movimenti di {monthLabel}</h2>
           </div>
+          <CashFilters key={cashQueryBase+movementQuery+vaultFilter} month={selectedMonth}/>
           <div className="px-4 pb-4 sm:px-6">
             <p className="mb-3 text-sm">{latestDeclaredDay ? `Confronto fino al ${latestDeclaredDay.toLocaleDateString("it-IT")}, ultima chiusura registrata.` : "Nessuna chiusura registrata nel mese."}</p>
             <div className="cash-comparison">
@@ -1095,7 +1096,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
             const declared = declaredCashByDay.get(key) ?? 0;
             const difference = declared - expected;
             return (
-              <div key={key}>
+              <div key={key} data-group>
                 <div className="cash-ledger-day">
                   <Link href={cashDayHref(key, filters)} prefetch={false} className="font-bold underline-offset-4 hover:underline">
                     {rows[0].date.toLocaleDateString("it-IT", { day: "numeric", month: "long", weekday: "long" })}
@@ -1113,7 +1114,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
                   const review = movement.closing ? cashReview(movement.closing) : null;
                   const receipt = movement.vault && answer(movement.vault, VAULT_WITHDRAWAL_FIELD_IDS.receipt);
                   return (
-                    <details key={movement.id} className="cash-entry">
+                    <details data-cash-site={movement.locationName} data-cash-date={key.split("-").reverse().join("/")} key={movement.id} className="cash-entry">
                       <summary className="cash-movement">
                         <strong>{movement.locationName}</strong>
                         <span>{movement.kind}</span>
@@ -1151,9 +1152,10 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
               Registro completo <ArrowRight className="size-4" />
             </Link>
           </div>
+          <CashFilters key={cashQueryBase+movementQuery+vaultFilter} month={selectedMonth}/>
           <p className="px-5 pb-4 text-sm">Registrazione automatica dal secondo ordine finale. I pagamenti di questo registro sono esclusi dai totali di cassa.</p>
           {paymentRows.length === 0 ? <p className="border-t border-black/10 p-5 text-sm">Nessun pagamento nel periodo.</p> : (
-          <details className="group">
+          <details open className="group">
             <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 border-t border-black/5 px-5 py-3 text-xs font-black text-[#A74758] marker:hidden hover:bg-[#FAF7F9]">
               <span>Pagamenti recenti ({Math.min(4, paymentRows.length)})</span>
               <ChevronRight className="size-4 transition-transform group-open:rotate-90" />
@@ -1166,7 +1168,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
                   const isVerified = payment.verified && payment.method !== "DA_VERIFICARE";
                   const PaymentIcon = isCashmatic ? Banknote : isCash ? Coins : CreditCard;
                   return (
-                    <div key={payment.id} className="grid gap-3 bg-white p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
+                    <div data-cash-site={payment.locationName||"Sede non indicata"} key={payment.id} className="grid gap-3 bg-white p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
                       <div className={`flex size-11 items-center justify-center rounded-xl ${isVerified ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
                         <PaymentIcon className="size-5" />
                       </div>
@@ -1214,13 +1216,7 @@ export default async function CashDashboardPage(props: { searchParams: Promise<{
           ))}
         </section>
 
-        <CashHistory
-          weekCloses={monthWeekCloses}
-          locations={locations.map((loc) => ({ id: loc.id, name: loc.name }))}
-          isResponsible={isResponsible}
-          userSedeId={session.user.sedeId ?? null}
-        />
-
+        <Link className="cashArchiveLink" href={`/cash?weekly=1&${cashQueryBase}`}>Archivio chiusure settimanali <ArrowRight size={18}/></Link>
       </div>
     </AppShell>
   );

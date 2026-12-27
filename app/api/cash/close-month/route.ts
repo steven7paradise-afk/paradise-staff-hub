@@ -26,12 +26,7 @@ export async function POST(request: Request) {
 
   const setting = await prisma.cashMonthClose.upsert({
     where: { month },
-    update: {
-      closed_at: new Date(),
-      closed_by_id: session.user.id,
-      closed_by_name: session.user.name ?? "Admin",
-      closed_by_role: session.user.role,
-    },
+    update: {},
     create: {
       month,
       closed_by_id: session.user.id,
