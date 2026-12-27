@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { schedulePeriod } from "@/lib/schedule-visibility";
+import { ScheduleHistory } from "@/components/schedule-history";
 import { Button, Field } from "@/components/ui";
 
 type ScheduleCategory = {
@@ -1439,7 +1440,7 @@ export function MonthlySchedulePlanner({
       </section>
 
       {canEditPlanning ? (
-        <div className={`no-print flex flex-col gap-3 rounded-2xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${editMode ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-black/10 bg-white text-[#4e4147] dark:border-white/10 dark:bg-neutral-900 dark:text-white"}`}>
+        <div className={`no-print flex flex-col gap-3 rounded-2xl border px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between ${editMode ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-black/10 bg-white text-[#4e4147] dark:border-white/10 dark:bg-neutral-900 dark:text-white"}`}>
           <div className="flex items-start gap-3">
             <span className={`mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl ${editMode ? "bg-emerald-600 text-white" : "bg-[#f2e9ed] text-[#7d5d6a] dark:bg-white/10 dark:text-white/70"}`}>
               {editMode ? <Pencil className="size-4" /> : <Eye className="size-4" />}
@@ -1449,7 +1450,8 @@ export function MonthlySchedulePlanner({
               <span className="mt-0.5 block text-xs opacity-65">{editMode ? "Puoi assegnare, cambiare ed eliminare i turni." : "Il planning è protetto da modifiche accidentali."}</span>
             </span>
           </div>
-          <Button variant="soft" className="shrink-0 sm:ml-auto" onClick={requestSync} disabled={busy || syncing}>
+          <ScheduleHistory key={period+selectedLocationId} site={selectedLocationId} name={selectedLocation?.name ?? ""} month={period} />
+          <Button variant="soft" className="shrink-0" onClick={requestSync} disabled={busy || syncing}>
             <RefreshCw aria-hidden className={syncing ? "size-4 motion-safe:animate-spin" : "size-4"} />
             {syncing ? "Invio…" : "Sincronizza My Paradise"}
           </Button>
