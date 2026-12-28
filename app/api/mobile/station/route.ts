@@ -34,9 +34,18 @@ type Station = {
   until?: number;
 };
 
-async function validPin(scope: string, pin: unknown, digest: string | null) {
+type Attempts = { count: number; until: number };
+function blocked(attempts: Attempts | null | undefined) {
+  if (!attempts || attempts.count < 5 || attempts.until <= Date.now()) return null;
+  const time = new Intl.DateTimeFormat("it-IT", {
+    timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }).format(attempts.until);
+  return reply({ error: `Troppi tentativi. Riprova alle ${time} (ora italiana).` }, 429);
+}
+
+async function validPin(scope: string, pin: unknown, digest: string | null, explain = false) {
   if (typeof pin !== "string" || !/^\d{4,6}$/.test(pin) || !digest)
-    return false;
+    return explain ? reply({ error: "Inserisci il PIN personale Staff di 4–6 cifre." }, 400) : false;
   const key = "station-attempts:" + scope;
   const allowed = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))::text`;
@@ -48,16 +57,19 @@ async function validPin(scope: string, pin: unknown, digest: string | null) {
       current && current.until > now
         ? current
         : { count: 0, until: now + 900000 };
-    if (previous.count >= 5) return false;
+    if (previous.count >= 5) return { limited: true, attempts: previous };
     const value = { count: previous.count + 1, until: previous.until };
     await tx.setting.upsert({
       where: { key },
       create: { key, value },
       update: { value },
     });
-    return true;
+    return { limited: false, attempts: value };
   });
-  if (!allowed || !(await bcrypt.compare(pin, digest))) return false;
+  if (allowed.limited || !(await bcrypt.compare(pin, digest))) {
+    if (!explain) return false;
+    return blocked(allowed.attempts) ?? reply({ error: "PIN errato. Usa il PIN personale Staff dell’amministratore connesso." }, 403);
+  }
   await prisma.setting.deleteMany({ where: { key } });
   return true;
 }
@@ -87,12 +99,18 @@ export async function POST(request: Request) {
           appointmentSalonSlugFromName(l.name) ?? "",
         ),
     );
-    if (body.action === "locations") return reply({ salons });
-    if (
-      !salons.some((l) => l.id === body.location) ||
-      !(await validPin("admin:" + auth.user.id, body.pin, auth.user.pin_hash))
-    )
-      return denied();
+    if (!auth.user.pin_hash) {
+      return reply({ error: "PIN assente. In Staff apri il tuo profilo in Personale → Modifica dipendente → Accessi e imposta il PIN." }, 403);
+    }
+    const scope = "admin:" + auth.user.id;
+    if (body.action === "locations") {
+      const row = await prisma.setting.findUnique({ where: { key: "station-attempts:" + scope } });
+      return blocked(row?.value as Attempts | undefined) ?? reply({ salons });
+    }
+    if (!salons.some((l) => l.id === body.location))
+      return reply({ error: "Salone non disponibile. Riapri la configurazione." }, 400);
+    const verified = await validPin(scope, body.pin, auth.user.pin_hash, true);
+    if (verified !== true) return verified || denied();
     const device = token();
     await prisma.setting.create({
       data: {
@@ -116,7 +134,7 @@ export async function POST(request: Request) {
     if (
       !owner ||
       !isWorkspaceAdmin(owner.role) ||
-      !(await validPin("admin:" + state.owner, body.pin, owner.pin_hash))
+      (await validPin("admin:" + state.owner, body.pin, owner.pin_hash)) !== true
     )
       return denied();
     await prisma.setting.delete({ where: { key } });
@@ -179,7 +197,7 @@ export async function POST(request: Request) {
     const person = staff.find((u) => u.id === body.worker);
     if (
       !person ||
-      !(await validPin("worker:" + person.id, body.pin, person.pin_hash))
+      (await validPin("worker:" + person.id, body.pin, person.pin_hash)) !== true
     )
       return denied();
     const session = token();

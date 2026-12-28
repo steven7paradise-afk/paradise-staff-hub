@@ -111,3 +111,31 @@ test("station uses the signed-in worker for lists and notes, including shared an
   state.until = 0;
   assert.equal((await call("save", "shared")).status, 401);
 });
+
+test("station distinguishes missing and locked admin PIN without attempting a login", async t => {
+  const user = { id: "admin", active: true, role: "ADMIN", pin_hash: "" };
+  let locked = false;
+  const mock = (obj: object, key: string, fn: unknown) => {
+    const prev = Reflect.get(obj, key);
+    Reflect.set(obj, key, fn);
+    t.after(() => { Reflect.set(obj, key, prev); });
+  };
+  mock(prisma.mobileSession, "findUnique", async () => ({
+    user, expires_at: new Date(Date.now()+60000), last_used_at: new Date()
+  }));
+  mock(prisma.location, "findMany", async () => [{ id:"salon", active:true, name:"Salone Repubblica" }]);
+  mock(prisma.setting, "findUnique", async () => locked ? {value:{count:5, until:Date.now()+60000}} : null);
+  const call = (action = "locations", location = "salon") => POST(new Request("https://example.test/api/mobile/station", {
+    method:"POST", headers:{authorization:"Bearer test"}, body:JSON.stringify({action,location})
+  }));
+  assert.match((await (await call()).json()).error, /PIN assente/);
+  user.pin_hash = "configured";
+  locked = true;
+  assert.equal((await call()).status, 429);
+  locked = false;
+  assert.equal((await call()).status, 200);
+  assert.equal((await call("activate","other")).status, 400);
+  assert.equal((await call("activate")).status, 400);
+  user.role = "DIPENDENTE";
+  assert.equal((await call()).status, 403);
+});
