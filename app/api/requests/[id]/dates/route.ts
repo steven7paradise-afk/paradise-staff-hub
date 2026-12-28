@@ -1,3 +1,4 @@
+import { isAutomaticLateReason } from "@/lib/automatic-late-requests";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sicknessDates } from "@/lib/sickness-period";
@@ -25,9 +26,9 @@ export async function PATCH(request:Request, context:{params:Promise<{id:string}
   try {
     const result = await prisma.$transaction(async tx=>{
       const old = await tx.leaveRequest.findFirst({
-        where:{id,type:"MALATTIA",status:{not:"REJECTED"}}
+        where:{id,type:{in:["MALATTIA","FERIE","PERMESSO"]},status:{not:"REJECTED"}}
       });
-      if (!old) return error("Pratica non disponibile.",404);
+      if (!old || isAutomaticLateReason(old.reason)) return error("Pratica non disponibile.",404);
       if (old.start_date.toISOString()!==body.previousStart || old.end_date.toISOString()!==body.previousEnd)
         return error("La pratica è cambiata. Ricarica il registro.",409);
       if (+old.start_date===+start_date && +old.end_date===+end_date)
@@ -41,12 +42,17 @@ export async function PATCH(request:Request, context:{params:Promise<{id:string}
       if (conflict) return error("Il periodo si sovrappone a un’altra assenza. Controlla il registro.",409);
       await tx.leaveRequest.update({where:{id},data:dates});
       if (old.status==="APPROVED"){
-        // Only clear automatic sickness entries leaving the period. Preserve manual shifts.
+        // Preserve manual shifts and only remove the matching automatic entries.
+        const [names,codes] = old.type==="FERIE" ? [["ferie"],["F","FE"]]
+          : old.type==="PERMESSO" ? [["permesso"],["P","PE"]]
+          : [["malattia","assenza"],["M","MA","ML","AS"]];
         await tx.scheduleEntry.deleteMany({where:{
           user_id:old.user_id,date:{gte:old.start_date,lte:old.end_date},
           OR:[{date:{lt:start_date}},{date:{gt:end_date}}],
-          AND:[{OR:[{note:{startsWith:"Richiesta malattia"}},{note:{startsWith:"Richiesta assenza"}}]},
-            {category:{OR:[{code:{in:["M","MA","ML","AS"]}},{name:{contains:"malattia",mode:"insensitive"}},{name:{equals:"assenza",mode:"insensitive"}}]}}]
+          AND:[
+            {OR:names.map(name=>({note:{startsWith:"Richiesta "+name+" "}}))},
+            {category:{OR:[{code:{in:codes}},...names.map(name=>({name:{equals:name,mode:"insensitive" as const}}))]}}
+          ]
         }});
         await syncApprovedLeaveToSchedule(tx,id,actor,old);
       }

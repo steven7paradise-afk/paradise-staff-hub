@@ -23,26 +23,27 @@ export default async function RequestsPage() {
   const [requests, workers] = await Promise.all([
     prisma.leaveRequest.findMany({
       where,
-      include: { user: true, approver: true },
+      include: { user: {select:{name:true,photo_url:true}}, approver: {select:{name:true}} },
       orderBy: { created_at: "desc" },
     }),
     prisma.user.findMany({
       where: employeeView
         ? { id: session.user.id, active: true }
         : { active: true, role: { notIn: ["ZERO", "SUPER_ADMIN"] } },
-      include: { location: true },
+      select: { id:true,name:true,location: {select:{name:true}} },
       orderBy: { name: "asc" },
     }),
   ]);
 
   return (
-    <AppShell title="Ferie e permessi" subtitle={employeeView ? "Invia e controlla le tue richieste personali." : "Quando Admin o Super Admin approva, la richiesta viene inserita automaticamente nel planning mensile."}>
-      <div className="administrative-night-page">
+    <AppShell title="Ferie e permessi" role={role} hideHeader transparentMain>
       <RequestManager
         role={role as Role}
         initialRequests={requests.map((request) => ({
           id: request.id,
           employee: request.user.name,
+          employeeId: request.user_id,
+          photo: request.user.photo_url,
           type: request.type,
           startDate: request.start_date.toISOString(),
           endDate: request.end_date.toISOString(),
@@ -62,7 +63,6 @@ export default async function RequestsPage() {
         }))}
         workers={workers.map((worker) => ({ id: worker.id, name: worker.name, location: worker.location?.name ?? null }))}
       />
-      </div>
     </AppShell>
   );
 }
