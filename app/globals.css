@@ -3730,13 +3730,31 @@ html.dark .app-content-surface .notification-register :is(
 }
 
 /* Agenda – schede visita */
-.agenda-flow,.agenda-visits {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));
-  align-items:start;
-  gap:16px;
+.agenda-track {
+  container-type:inline-size;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  scroll-snap-type:x mandatory;
+  scrollbar-width:thin;
+  scrollbar-color:#dc94b6 transparent;
 }
-.agenda-visits {grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px}
+.agenda-flow {display:flex;align-items:start;gap:16px;--slots:1}
+.agenda-flow > * {
+  flex:1 0 calc((100% + 16px) / var(--slots) - 16px);
+  scroll-snap-align:start;
+}
+@container (min-width:576px) {.agenda-flow {--slots:2}}
+@container (min-width:872px) {.agenda-flow {--slots:3}}
+@container (min-width:1168px) {.agenda-flow {--slots:4}}
+@container (min-width:1464px) {.agenda-flow {--slots:5}}
+@container (min-width:1760px) {.agenda-flow {--slots:6}}
+@container (min-width:2056px) {.agenda-flow {--slots:7}}
+.agenda-pager {display:flex;align-items:center;gap:10px;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.agenda-pager button {display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#f6bed9;color:#341826}
+.agenda-pager button:hover:enabled {background:#eea4c7}
+.agenda-pager button:disabled {background:var(--agenda-accent-surface);color:inherit;opacity:.5;cursor:default}
+.agenda-pager button:focus-visible {outline:2px solid #bc467e;outline-offset:2px}
+.agenda-visits {display:grid;align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px}
 .agenda-visits > * {min-width:0}
 .agenda-flow .appointments-board-worker {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .agenda-flow .appointments-board-worker > div {min-width:0}

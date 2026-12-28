@@ -4753,10 +4753,40 @@ export function AppointmentsBrowser({
   ).size;
   const boardActiveBookingCount = boardBookingCount - boardCanceledBookingCount;
 
+  const [workerRange, setWorkerRange] = useState({ first: 1, last: 1 });
+  const workerCount = visibleAppointmentBoardColumns.length;
+  const showWorkerNavigation = repubblicaBoard && layoutMode === "board" && !normalizedSearch &&
+    filterStatus !== "ANNULLATO" && !boardStaffLoading && workerCount > 1;
+
+  useEffect(() => {
+    const board = boardScrollContainerRef.current;
+    if (!showWorkerNavigation || !board) return;
+    const updateRange = () => {
+      const firstColumn = board.querySelector<HTMLElement>("[data-board-worker-id]");
+      if (!firstColumn) return;
+      const stride = firstColumn.getBoundingClientRect().width + parseFloat(getComputedStyle(firstColumn.parentElement!).columnGap);
+      if (!stride) return;
+      const first = Math.max(1, Math.round(board.scrollLeft / stride) + 1);
+      const last = Math.min(workerCount, first + Math.round(board.clientWidth / stride) - 1);
+      setWorkerRange(previous => previous.first === first && previous.last === last ? previous : { first, last });
+    };
+    const observer = new ResizeObserver(updateRange);
+    observer.observe(board);
+    board.addEventListener("scroll", updateRange, { passive: true });
+    updateRange();
+    return () => {
+      observer.disconnect();
+      board.removeEventListener("scroll", updateRange);
+    };
+  }, [showWorkerNavigation, workerCount]);
+
   function scrollAppointmentBoard(direction: "left" | "right") {
-    boardScrollContainerRef.current?.scrollBy({
-      left: direction === "left" ? -580 : 580,
-      behavior: "smooth",
+    const board = boardScrollContainerRef.current;
+    if (!board) return;
+    const distance = repubblicaBoard ? board.clientWidth : 580;
+    board.scrollBy({
+      left: direction === "left" ? -distance : distance,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
   }
 
@@ -6923,7 +6953,19 @@ export function AppointmentsBrowser({
               </div>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-lg font-bold capitalize tracking-tight text-[#2B2429]">{agendaDateHeading}</h2>
-
+                {showWorkerNavigation && workerRange.last - workerRange.first + 1 < workerCount ? (
+                  <div className="agenda-pager" role="group" aria-label="Scorri collaboratori">
+                    <button type="button" disabled={workerRange.first <= 1} aria-label="Collaboratori precedenti" onClick={() => scrollAppointmentBoard("left")}>
+                      <ChevronLeft className="size-5" />
+                    </button>
+                    <span aria-live="polite" aria-atomic="true">
+                      {workerRange.first}{workerRange.last > workerRange.first ? "–" + workerRange.last : ""} di {workerCount}
+                    </span>
+                    <button type="button" disabled={workerRange.last >= workerCount} aria-label="Collaboratori successivi" onClick={() => scrollAppointmentBoard("right")}>
+                      <ChevronRight className="size-5" />
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -7004,7 +7046,7 @@ export function AppointmentsBrowser({
                 <div
                   role="status"
                   aria-busy="true"
-                  className={`appointments-board-scroll overflow-hidden ${repubblicaBoard ? "px-1 pb-4 sm:px-0" : "bg-[#FBFAFB] p-3 sm:p-5"}`}
+                  className={`appointments-board-scroll overflow-hidden ${repubblicaBoard ? "agenda-track pb-4" : "bg-[#FBFAFB] p-3 sm:p-5"}`}
                 >
                   <span className="sr-only">Carico il personale del {boardSalonName}…</span>
                   <div aria-hidden="true" className={repubblicaBoard ? "agenda-flow" : "flex min-h-[520px] min-w-max items-stretch gap-4"}>
@@ -7037,7 +7079,7 @@ export function AppointmentsBrowser({
               ) : visibleAppointmentBoardColumns.length ? (
                 <div
                   ref={boardScrollContainerRef}
-                  className={`appointments-board-scroll ${repubblicaBoard ? "px-1 pb-4 sm:px-0" : "overflow-x-auto scroll-smooth bg-[#FBFAFB] p-3 sm:p-5"}`}
+                  className={`appointments-board-scroll ${repubblicaBoard ? "agenda-track pb-4" : "overflow-x-auto scroll-smooth bg-[#FBFAFB] p-3 sm:p-5"}`}
                   tabIndex={0}
                   aria-label="Colonne degli appuntamenti"
                 >
