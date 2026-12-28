@@ -34,6 +34,7 @@ export async function syncApprovedLeaveToSchedule(
   prisma: any,
   leaveRequestId: string,
   approverId: string,
+  unchangedPeriod?: { start_date: Date; end_date: Date },
 ) {
   const leaveRequest = await prisma.leaveRequest.findUnique({
     where: { id: leaveRequestId },
@@ -106,7 +107,8 @@ export async function syncApprovedLeaveToSchedule(
     }
   }
 
-  const days = daysBetweenInclusive(leaveRequest.start_date, leaveRequest.end_date);
+  const days = daysBetweenInclusive(leaveRequest.start_date, leaveRequest.end_date)
+    .filter(day => !unchangedPeriod || day < unchangedPeriod.start_date || day > unchangedPeriod.end_date);
   const timeNote = leaveRequest.start_time && leaveRequest.end_time ? ` (${leaveRequest.start_time}-${leaveRequest.end_time})` : "";
   const note = `Richiesta ${categorySeed.name.toLowerCase()}${timeNote} approvata da ${approverId}`;
 

@@ -1,30 +1,12 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { 
-  Heart, 
-  Calendar, 
-  Search, 
-  User, 
-  Check, 
-  X, 
-  AlertCircle, 
-  ShieldCheck, 
-  Loader2,
-  ChevronLeft,
-  ChevronRight,
-  TrendingUp,
-  Activity,
-  UserRound,
-  ExternalLink,
-  Plus,
-  Trash2
-} from "lucide-react";
-import { Badge, Button, Card, Field, Select } from "@/components/ui";
-import { resolveDrivePhotoUrl } from "@/lib/photo-url";
-import { cn } from "@/lib/utils";
-import { useRouter } from "next/navigation";
-
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, ExternalLink, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { DashboardSilk } from "./dashboard-silk";
+import dashboard from "./management-dashboard.module.css";
+import styles from "./malattie.module.css";
+import { resolveAuthenticatedPhotoUrl } from "@/lib/photo-url";
+import { daysInPeriod } from "@/lib/sickness-period";
 type SickRequest = {
   id: string;
   userId: string;
@@ -53,10 +35,22 @@ function formatDate(dateStr: string) {
   return new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(dateStr));
 }
 
-function calculateDays(start: string, end: string) {
-  const diffTime = Math.abs(new Date(end).getTime() - new Date(start).getTime());
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-  return diffDays;
+const months = Array.from({length:12}, (_,index) => new Date(2026,index,1).toLocaleString("it-IT",{month:"long"}));
+const states = {PENDING:"In attesa", APPROVED:"Approvata", REJECTED:"Rifiutata", FLAGGED:"Segnalata"};
+
+function Avatar({name,url}:{name:string;url:string|null}) {
+  const [failed,setFailed] = useState(false);
+  return url && !failed ? <img className={styles.avatar} alt="" src={resolveAuthenticatedPhotoUrl(url)} loading="lazy" onError={()=>setFailed(true)}/>
+    : <span aria-hidden className={styles.avatar}>{name.split(" ").slice(0,2).map(n=>n[0]).join("").toUpperCase()}</span>
+}
+
+function Modal({title,close,children}:{title:string;close:()=>void;children:React.ReactNode}) {
+  const ref = React.useRef<HTMLDialogElement>(null);
+  React.useEffect(()=>{const dialog=ref.current!;dialog.showModal();return ()=>dialog.close()},[]);
+  return <dialog ref={ref} className={styles.modal} aria-label={title} onCancel={close}>
+    <div className={styles.line}><h2>{title}</h2><button aria-label="Chiudi" onClick={close}><X/></button></div>
+    {children}
+  </dialog>
 }
 
 function displayedReason(request: SickRequest) {
@@ -70,18 +64,20 @@ export function MalattieManager({
   initialRequests,
   workers,
   currentRole,
-  monthLabel,
-  prevMonthUrl,
-  nextMonthUrl,
+  year,
+  prevYearUrl,
+  nextYearUrl,
 }: {
   initialRequests: SickRequest[];
   workers: WorkerOption[];
   currentRole: string;
-  monthLabel: string;
-  prevMonthUrl: string;
-  nextMonthUrl: string;
+  year: number;
+  prevYearUrl: string;
+  nextYearUrl: string;
 }) {
-  const router = useRouter();
+  const [month, setMonth] = useState<number>();
+  const [report,setReport] = useState(false);
+  const [certificate,setCertificate] = useState<"all"|"with"|"without">("all");
   const [requests, setRequests] = useState(initialRequests);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedWorkerId, setSelectedWorkerId] = useState("");
@@ -90,14 +86,16 @@ export function MalattieManager({
   const [message, setMessage] = useState("");
   const [inpsVerifier, setInpsVerifier] = useState<{ employeeName: string; fiscalCode: string; protocolCode: string } | null>(null);
   const [copiedField, setCopiedField] = useState<"cf" | "protocol" | null>(null);
+  const [editing,setEditing] = useState<{row:SickRequest;start:string;end:string}|null>(null);
+  const [dateError,setDateError] = useState("");
   const [openCreate, setOpenCreate] = useState(false);
   const [createForm, setCreateForm] = useState({ userId: workers[0]?.id || "", startDate: localDateValue(), endDate: localDateValue(), reason: "", medicalCode: "" });
   const canManage = ["ZERO", "SUPER_ADMIN", "ADMIN"].includes(currentRole);
 
-  const filteredRequests = useMemo(() => {
+  const annual = useMemo(() => {
     return requests.filter((req) => {
       if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
+        const query = searchQuery.trim().toLowerCase();
         const matchTitle = req.reason?.toLowerCase().includes(query) || req.medicalCode?.toLowerCase().includes(query);
         const matchUser = req.employeeName.toLowerCase().includes(query);
         if (!matchTitle && !matchUser) return false;
@@ -105,9 +103,14 @@ export function MalattieManager({
       if (selectedWorkerId && req.userId !== selectedWorkerId) {
         return false;
       }
-      return true;
+      return daysInPeriod(req.startDate,req.endDate,year)>0;
     });
-  }, [requests, searchQuery, selectedWorkerId]);
+  }, [requests, searchQuery, selectedWorkerId,year]);
+
+  const series = useMemo(()=> months.map((_,i)=>annual.reduce((sum,r)=>sum+daysInPeriod(r.startDate,r.endDate,year,i),0)),[annual,year]);
+  const peak = Math.max(1,...series);
+  const filteredRequests = useMemo(()=>annual.filter(r=>daysInPeriod(r.startDate,r.endDate,year,month)>0),[annual,year,month]);
+  const rows = filteredRequests.filter(r=>certificate==="all" || !!r.medicalCode===(certificate==="with"));
 
   // Statistics calculations based on filtered requests
   const stats = useMemo(() => {
@@ -116,7 +119,7 @@ export function MalattieManager({
     let unjustifiedCount = 0;
 
     filteredRequests.forEach((req) => {
-      const days = calculateDays(req.startDate, req.endDate);
+      const days = daysInPeriod(req.startDate, req.endDate,year,month);
       totalDays += days;
       if (req.medicalCode) {
         justifiedCount += days;
@@ -126,10 +129,10 @@ export function MalattieManager({
     });
 
     return { totalDays, justifiedCount, unjustifiedCount };
-  }, [filteredRequests]);
+  }, [filteredRequests,year,month]);
 
   const workerStats = useMemo(() => {
-    return workers.map((worker) => {
+    return workers.filter(w=>(!selectedWorkerId || w.id===selectedWorkerId) && (!searchQuery.trim() || w.name.toLowerCase().includes(searchQuery.trim().toLowerCase()) || filteredRequests.some(r=>r.userId===w.id))).map((worker) => {
       // Find all sick requests for this worker in the currently selected period (filteredRequests)
       const workerRequests = filteredRequests.filter((r) => r.userId === worker.id);
       const totalRequests = workerRequests.length;
@@ -139,7 +142,7 @@ export function MalattieManager({
       let unjustifiedDays = 0;
       
       workerRequests.forEach((req) => {
-        const days = calculateDays(req.startDate, req.endDate);
+        const days = daysInPeriod(req.startDate, req.endDate,year,month);
         totalDays += days;
         if (req.medicalCode) {
           justifiedDays += days;
@@ -171,7 +174,7 @@ export function MalattieManager({
       if (a.status === "none" && b.status === "justified") return 1;
       return a.name.localeCompare(b.name);
     });
-  }, [filteredRequests, workers]);
+  }, [filteredRequests,workers,year,month,selectedWorkerId,searchQuery]);
 
   const workerReportCounts = useMemo(() => ({
     UNJUSTIFIED: workerStats.filter((worker) => worker.status === "unjustified").length,
@@ -261,6 +264,7 @@ export function MalattieManager({
         sicknessUnjustified: saved.sickness_unjustified,
       }, ...current]);
       setOpenCreate(false);
+      resetFilters();
       setCreateForm({ userId: workers[0]?.id || "", startDate: localDateValue(), endDate: localDateValue(), reason: "", medicalCode: "" });
       setMessage(saved.medical_code ? "Malattia aggiunta con certificato INPS." : "Assenza aggiunta. Diventerà malattia quando inserirai il certificato INPS.");
     } catch (error) {
@@ -287,518 +291,169 @@ export function MalattieManager({
     }
   }
 
-  return (
-    <div className="space-y-6">
-      {/* Header Statistics Card */}
-      <section className="relative overflow-hidden rounded-[36px] bg-[#050608] pt-12 pb-5 px-5 text-white shadow-2xl p-8">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(239,68,68,0.22),transparent_32%),radial-gradient(circle_at_70%_20%,rgba(251,146,60,0.18),transparent_30%),linear-gradient(135deg,#050608,#0f172a_62%,#0f172a)]" />
-        <div className="absolute -left-24 top-8 size-80 rounded-full border border-white/10" />
-        <div className="absolute -left-12 top-16 size-64 rounded-full border border-white/10" />
-        
-        <div className="relative flex flex-col gap-6">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[11px] font-black uppercase tracking-[0.22em] text-red-400">
-              <Activity className="size-4 text-red-300 animate-pulse" />
-              Gestione assenze e malattie
-            </div>
-            <h1 className="mt-5 max-w-3xl text-4xl font-black tracking-tight sm:text-5xl">
-              Registro assenze e malattie
-            </h1>
-            <p className="mt-4 max-w-2xl text-sm leading-7 text-white/58">
-              Pannello amministrativo per monitorare i giorni di malattia dello staff, verificare i codici di protocollo INPS e controllare le assenze giustificate.
-            </p>
-            
-            {/* Month Selector */}
-            <div className="mt-6 flex items-center gap-2">
-              <Button
-                onClick={() => router.push(prevMonthUrl)}
-                className="inline-flex size-9 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-white transition hover:bg-white/15 active:scale-95 p-0"
-              >
-                <ChevronLeft className="size-4" />
-              </Button>
-              <span className="rounded-2xl bg-white px-4 py-2 text-xs font-black capitalize text-black min-w-[120px] text-center shadow-md">
-                {monthLabel}
-              </span>
-              <Button
-                onClick={() => router.push(nextMonthUrl)}
-                className="inline-flex size-9 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-white transition hover:bg-white/15 active:scale-95 p-0"
-              >
-                <ChevronRight className="size-4" />
-              </Button>
-            </div>
-          </div>
+  async function saveDates(){
+    if (!editing || !canManage || savingId) return;
+    const {row,start,end}=editing;
+    setSavingId(row.id);
+    setDateError("");
+    try {
+      const res = await fetch("/api/requests/"+encodeURIComponent(row.id)+"/dates",{
+        method:"PATCH",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({startDate:start,endDate:end,previousStart:row.startDate,previousEnd:row.endDate})
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error||"Date non salvate.");
+      setRequests(list=>list.map(r=>r.id===row.id?{...r,startDate:data.startDate,endDate:data.endDate}:r)
+        .sort((a,b)=>b.startDate.localeCompare(a.startDate)));
+      setEditing(null);
+      setMessage("Periodo aggiornato dal "+formatDate(data.startDate)+" al "+formatDate(data.endDate)+"."+
+        (!daysInPeriod(start,end,year,month)?" La pratica è fuori dal periodo visualizzato.":"")+
+        (data.calendarSynced?"":" Google Calendar non sincronizzato."));
+    } catch (e) {
+      setDateError(e instanceof Error?e.message:"Salvataggio non riuscito.");
+    } finally {setSavingId("")}
+  }
 
-          {/* Metrics Row */}
-          <div className="grid gap-4 grid-cols-1 sm:grid-cols-3 xl:grid-cols-4">
-            <div className="rounded-2xl border border-rose-500/15 bg-gradient-to-br from-rose-500/10 to-rose-500/2 text-rose-200 p-5 flex flex-col justify-between transition hover:scale-[1.02] duration-300">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-black uppercase tracking-[0.16em] opacity-65">Giorni registrati</span>
-                <Heart className="size-4 opacity-80" />
-              </div>
-              <p className="mt-3 text-2xl font-black text-white tracking-tight leading-none">
-                {stats.totalDays} giorni
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-emerald-500/15 bg-gradient-to-br from-emerald-500/10 to-emerald-500/2 text-emerald-200 p-5 flex flex-col justify-between transition hover:scale-[1.02] duration-300">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-black uppercase tracking-[0.16em] opacity-65">Malattia con certificato</span>
-                <ShieldCheck className="size-4 opacity-80" />
-              </div>
-              <p className="mt-3 text-2xl font-black text-white tracking-tight leading-none">
-                {stats.justifiedCount} giorni
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-red-500/15 bg-gradient-to-br from-red-500/10 to-red-500/2 text-red-200 p-5 flex flex-col justify-between transition hover:scale-[1.02] duration-300">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-black uppercase tracking-[0.16em] opacity-65">Solo assenza</span>
-                <AlertCircle className="size-4 opacity-80 animate-pulse" />
-              </div>
-              <p className="mt-3 text-2xl font-black text-white tracking-tight leading-none">
-                {stats.unjustifiedCount} giorni
-              </p>
-            </div>
-          </div>
+  function resetFilters(){
+    setMonth(undefined);setSearchQuery("");setSelectedWorkerId("");setCertificate("all");setReport(false);
+  }
+  async function copy(value:string,field:"cf"|"protocol"){
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(field);
+      setTimeout(()=>setCopiedField(null),1800);
+    } catch {window.alert("Copia non disponibile. Seleziona il testo e copialo manualmente.")}
+  }
+  return <div className={dashboard.dashboard+" "+styles.page}>
+    <div className={styles.header}>
+      <div className={dashboard.intro}><h1>Malattie e assenze</h1></div>
+      <div className={styles.actions}>
+        <nav className={styles.year} aria-label="Anno del registro">
+          <a aria-label="Anno precedente" href={prevYearUrl}><ChevronLeft/></a>{year}
+          <a aria-label="Anno successivo" href={nextYearUrl}><ChevronRight/></a>
+        </nav>
+        {canManage && <button className={dashboard.planning} onClick={()=>{setMessage("");setOpenCreate(true)}}><Plus/>Nuova assenza</button>}
+      </div>
+    </div>
+    <div className={dashboard.overview}>
+      <section className={dashboard.team+" "+styles.hero}>
+        <DashboardSilk/>
+        <div className={styles.label}><CalendarDays/> Giorni di assenza · {month===undefined?year:months[month]+" "+year}</div>
+        <strong>{stats.totalDays}</strong>
+        <div className={styles.split}>
+          <div><b>{stats.justifiedCount}</b>Con certificato</div>
+          <div><b>{stats.unjustifiedCount}</b>Senza certificato</div>
         </div>
       </section>
-
-      {canManage ? <Card className="overflow-hidden border border-black/5 bg-white p-0 shadow-md dark:border-white/5 dark:bg-[#121212]">
-        <button type="button" onClick={() => setOpenCreate((value) => !value)} className="flex min-h-14 w-full items-center justify-between gap-3 px-5 text-left text-sm font-black">
-          <span className="inline-flex items-center gap-2"><Plus className="size-4 text-red-500" /> Aggiungi assenza o malattia</span>
-          <span className="text-lg text-black/30">{openCreate ? "−" : "+"}</span>
-        </button>
-        {openCreate ? <div className="grid gap-3 border-t border-black/5 bg-[#fffafb] p-5 sm:grid-cols-2 xl:grid-cols-5">
-          <label className="block"><span className="text-[10px] font-black uppercase text-black/45">Dipendente</span><Select value={createForm.userId} onChange={(event) => setCreateForm((current) => ({ ...current, userId: event.target.value }))} className="mt-1.5 h-11 w-full text-xs"><option value="">Seleziona</option>{workers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}</Select></label>
-          <label className="block"><span className="text-[10px] font-black uppercase text-black/45">Dal</span><input type="date" value={createForm.startDate} onChange={(event) => setCreateForm((current) => ({ ...current, startDate: event.target.value }))} className="mt-1.5 h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-xs font-bold outline-none focus:border-red-400" /></label>
-          <label className="block"><span className="text-[10px] font-black uppercase text-black/45">Al</span><input type="date" value={createForm.endDate} min={createForm.startDate} onChange={(event) => setCreateForm((current) => ({ ...current, endDate: event.target.value }))} className="mt-1.5 h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-xs font-bold outline-none focus:border-red-400" /></label>
-          <label className="block"><span className="text-[10px] font-black uppercase text-black/45">Certificato INPS</span><input value={createForm.medicalCode} onChange={(event) => setCreateForm((current) => ({ ...current, medicalCode: event.target.value }))} placeholder="Facoltativo" className="mt-1.5 h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-xs font-bold outline-none focus:border-red-400" /><span className="mt-1 block text-[9px] font-semibold text-black/35">Senza codice resta solo Assenza.</span></label>
-          <label className="block"><span className="text-[10px] font-black uppercase text-black/45">Motivo / nota</span><input value={createForm.reason} onChange={(event) => setCreateForm((current) => ({ ...current, reason: event.target.value }))} placeholder="Facoltativo" className="mt-1.5 h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-xs font-bold outline-none focus:border-red-400" /></label>
-          <div className="sm:col-span-2 xl:col-span-5"><button type="button" onClick={() => void handleCreate()} disabled={savingId === "create"} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-black px-5 text-xs font-black text-white disabled:opacity-50">{savingId === "create" ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Salva pratica</button></div>
-        </div> : null}
-      </Card> : null}
-
-      {/* Analytics Card */}
-      {workerStats.length > 0 && (
-        <Card className="p-6 bg-white shadow-xl border border-black/5 dark:bg-[#121212] dark:border-white/5">
-          <div className="mb-4 border-b border-black/5 pb-4 dark:border-white/5">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="size-5 text-red-500" />
-              <h2 className="text-sm font-bold text-black dark:text-white uppercase tracking-wider">
-                Analisi e Report Dipendenti
-              </h2>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Filtro report dipendenti">
-              {([
-                { value: "UNJUSTIFIED", label: "Non giustificati" },
-                { value: "JUSTIFIED", label: "Giustificati" },
-                { value: "ALL", label: "Tutti" },
-              ] as const).map((tab) => {
-                const active = workerReportView === tab.value;
-                return (
-                  <button
-                    key={tab.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setWorkerReportView(tab.value)}
-                    className={cn(
-                      "inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 text-[11px] font-black transition",
-                      !active && "border-black/10 bg-white text-black/55 hover:border-black/20 hover:text-black dark:border-white/10 dark:bg-white/[0.03] dark:text-white/60",
-                      active && tab.value === "UNJUSTIFIED" && "border-rose-500 bg-rose-500 text-white shadow-sm",
-                      active && tab.value === "JUSTIFIED" && "border-emerald-600 bg-emerald-600 text-white shadow-sm",
-                      active && tab.value === "ALL" && "border-black bg-black text-white shadow-sm dark:border-white dark:bg-white dark:text-black"
-                    )}
-                  >
-                    {tab.label}
-                    <span className={cn("rounded-full px-2 py-0.5 text-[9px]", active ? "bg-white/20" : "bg-black/5 dark:bg-white/10")}>
-                      {workerReportCounts[tab.value]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          {visibleWorkerStats.length > 0 ? (
-          <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {visibleWorkerStats.map((stat) => {
-              const isUnjustified = stat.status === "unjustified";
-              const isJustified = stat.status === "justified";
-              const isNone = stat.status === "none";
-
-              return (
-                <div 
-                  key={stat.id}
-                  className={cn(
-                    "flex items-center gap-3.5 p-4 rounded-3xl border transition hover:scale-[1.02] duration-300",
-                    isUnjustified && "bg-rose-50/60 border-rose-200/80 dark:bg-rose-950/10 dark:border-rose-900/30 text-rose-900 dark:text-rose-200",
-                    isJustified && "bg-emerald-50/60 border-emerald-200/80 dark:bg-emerald-950/10 dark:border-emerald-900/30 text-emerald-900 dark:text-emerald-200",
-                    isNone && "bg-neutral-50/50 border-neutral-200/50 dark:bg-white/[0.01] dark:border-white/5 text-neutral-800 dark:text-neutral-200"
-                  )}
-                >
-                  {stat.photoUrl ? (
-                    <img
-                      src={resolveDrivePhotoUrl(stat.photoUrl)}
-                      alt={stat.name}
-                      className={cn(
-                        "size-12 rounded-full object-cover shadow-sm shrink-0 border-2",
-                        isUnjustified && "border-rose-300",
-                        isJustified && "border-emerald-300",
-                        isNone && "border-neutral-200"
-                      )}
-                    />
-                  ) : (
-                    <div 
-                      className={cn(
-                        "flex size-12 items-center justify-center rounded-full text-sm font-black border shrink-0",
-                        isUnjustified && "bg-rose-100 border-rose-200 text-rose-700 dark:bg-rose-950/30 dark:text-rose-400",
-                        isJustified && "bg-emerald-100 border-emerald-200 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400",
-                        isNone && "bg-neutral-100 border-neutral-200 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400"
-                      )}
-                    >
-                      {stat.name.charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold truncate leading-snug">{stat.name}</p>
-                    
-                    <div className="mt-1 flex flex-col gap-1">
-                      {isNone ? (
-                        <span className="text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5 leading-none">
-                          <Check className="size-3 shrink-0" /> Nessuna assenza
-                        </span>
-                      ) : (
-                        <div className="space-y-1">
-                          {stat.justifiedDays > 0 && (
-                            <span className="text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5 leading-none">
-                              <ShieldCheck className="size-3 shrink-0 text-emerald-500" /> Malattia: {stat.justifiedDays} gg
-                            </span>
-                          )}
-                          {stat.unjustifiedDays > 0 && (
-                            <span className="text-[9.5px] font-bold text-rose-600 dark:text-rose-400 flex items-center gap-0.5 leading-none">
-                              <AlertCircle className="size-3 shrink-0 text-rose-500" /> Assenza: {stat.unjustifiedDays} gg
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-black/10 bg-black/[0.015] px-5 py-8 text-center text-xs font-bold text-black/45 dark:border-white/10 dark:bg-white/[0.02] dark:text-white/45">
-              Nessun dipendente in questa categoria.
-            </div>
-          )}
-        </Card>
-      )}
-
-      {/* Filters section */}
-      <Card className="p-4 bg-white shadow-md border border-black/5 dark:bg-[#121212] dark:border-white/5 flex flex-col sm:flex-row gap-4 items-center">
-        {/* Search bar */}
-        <div className="relative flex-1 w-full">
-          <input
-            type="text"
-            placeholder="Cerca per dipendente, codice ricetta..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-11 pl-10 pr-4 rounded-xl border border-black/10 dark:border-white/10 bg-transparent text-xs font-semibold outline-none focus:border-red-500 transition"
-          />
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-black/30 dark:text-white/30" />
-          {searchQuery && (
-            <button onClick={() => setSearchQuery("")} className="absolute right-3.5 top-1/2 -translate-y-1/2 size-4 text-black/30 dark:text-white/30 hover:text-black/60">
-              <X className="size-3" />
-            </button>
-          )}
+      <section className={styles.chart}>
+        <div className={styles.line}><h2>Giorni per mese</h2>
+          <button aria-pressed={month===undefined} onClick={()=>setMonth(undefined)}>Tutto l’anno</button>
         </div>
-
-        {/* Employee Dropdown filter */}
-        <div className="w-full sm:w-64">
-          <Select
-            value={selectedWorkerId}
-            onChange={(e) => setSelectedWorkerId(e.target.value)}
-            className="w-full h-11 text-xs"
-          >
-            <option value="">Tutti i dipendenti</option>
-            {workers.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </Select>
-        </div>
-      </Card>
-
-      {message && (
-        <p className="rounded-xl bg-gradient-to-r from-emerald-50 to-emerald-100/50 border border-emerald-200 px-5 py-3 text-xs font-bold text-emerald-800 animate-in fade-in">
-          {message}
-        </p>
-      )}
-
-      {/* Main Grid / List */}
-      <Card className="overflow-hidden bg-white shadow-xl border border-black/5 dark:bg-[#121212] dark:border-white/5 p-0">
-        <div className="overflow-x-auto">
-          {filteredRequests.length === 0 ? (
-            <div className="p-12 text-center text-black/45 dark:text-white/45">
-              Nessuna pratica di malattia registrata nel periodo selezionato.
-            </div>
-          ) : (
-            <table className="w-full min-w-[1100px] text-left text-sm">
-              <thead className="bg-[#FAF7F9] dark:bg-white/5 text-[10px] font-black uppercase tracking-[0.14em] text-black/45 dark:text-white/45 border-b border-black/5 dark:border-white/5">
-                <tr>
-                  <th className="px-5 py-4">Dipendente</th>
-                  <th className="px-5 py-4">Periodo</th>
-                  <th className="px-5 py-4 text-center">Giorni</th>
-                  <th className="px-5 py-4">Certificato INPS (Giustificativo)</th>
-                  <th className="px-5 py-4">Motivazione dello Staff</th>
-                  <th className="px-5 py-4">Approvazione / Stato</th>
-                  {canManage ? <th className="px-5 py-4 text-right">Azioni</th> : null}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-black/5 dark:divide-white/5 bg-white dark:bg-[#121212]">
-                {filteredRequests.map((req) => {
-                  const daysCount = calculateDays(req.startDate, req.endDate);
-                  const isPending = req.status === "PENDING";
-                  const isApproved = req.status === "APPROVED";
-                  const isRejected = req.status === "REJECTED";
-                  const isFlagged = req.status === "FLAGGED";
-
-                  return (
-                    <tr key={req.id} className="align-top hover:bg-black/[0.01] dark:hover:bg-white/[0.01] transition-colors">
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2.5">
-                          {req.employeePhoto ? (
-                            <img
-                              src={resolveDrivePhotoUrl(req.employeePhoto)}
-                              alt={req.employeeName}
-                              className="size-8 rounded-full object-cover border border-black/10 shadow-sm shrink-0"
-                            />
-                          ) : (
-                            <div className="flex size-8 items-center justify-center rounded-full bg-red-100 text-red-700 text-xs font-black shadow-sm shrink-0">
-                              {req.employeeName.charAt(0).toUpperCase()}
-                            </div>
-                          )}
-                          <div>
-                            <span className="font-bold text-black dark:text-white block leading-tight">{req.employeeName}</span>
-                            {req.employeeFiscalCode ? (
-                              <div className="flex items-center gap-1.5 mt-1 shrink-0">
-                                <span className="text-[9.5px] font-mono font-bold text-neutral-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded uppercase select-all">
-                                  {req.employeeFiscalCode}
-                                </span>
-                                <button
-                                  onClick={() => {
-                                    navigator.clipboard.writeText(req.employeeFiscalCode || "");
-                                    setMessage(`Codice Fiscale di ${req.employeeName} copiato negli appunti!`);
-                                  }}
-                                  className="text-[9px] font-black text-cyan-600 hover:text-cyan-700 active:scale-95 transition shrink-0"
-                                  title="Copia Codice Fiscale"
-                                >
-                                  Copia
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-[10px] text-black/40 dark:text-white/40 uppercase tracking-wide">Dipendente</span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2 text-xs font-bold text-black dark:text-white">
-                          <span>{formatDate(req.startDate)}</span>
-                          <span className="text-black/30">→</span>
-                          <span>{formatDate(req.endDate)}</span>
-                        </div>
-                        {req.startTime && (
-                          <span className="text-[10px] text-black/45 block mt-1">Orario: {req.startTime} - {req.endTime}</span>
-                        )}
-                      </td>
-
-                      <td className="px-5 py-4 text-center font-black text-black dark:text-white">
-                        {daysCount}
-                      </td>
-
-                      <td className="px-5 py-4 max-w-[280px]">
-                        <div className="space-y-2">
-                          {req.medicalCode ? (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-100 px-2.5 py-1 text-xs font-black uppercase text-emerald-700"><ShieldCheck className="size-3.5" />Giustificata</span>
-                              <div className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 border border-emerald-200">
-                                <ShieldCheck className="size-3.5 text-emerald-600 shrink-0" />
-                                <span className="font-mono">{req.medicalCode}</span>
-                              </div>
-                              <button
-                                onClick={() => {
-                                  setInpsVerifier({
-                                    employeeName: req.employeeName,
-                                    fiscalCode: req.employeeFiscalCode || "",
-                                    protocolCode: req.medicalCode || "",
-                                  });
-                                }}
-                                className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-600 hover:text-cyan-700 dark:text-cyan-400 dark:hover:text-cyan-300 border border-cyan-200 dark:border-cyan-800 bg-cyan-50/10 px-2 py-1 rounded-lg transition"
-                                title="Apri assistente verifica INPS"
-                              >
-                                <ExternalLink className="size-3" /> Verifica INPS
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="inline-flex items-center gap-1.5 rounded-lg bg-rose-100 px-2.5 py-1 text-xs font-black uppercase text-rose-700 border border-rose-300">
-                              <AlertCircle className="size-3.5 text-rose-600 shrink-0" />
-                              <span>Assenza</span>
-                            </div>
-                          )}
-
-                          {/* Quick Edit Input for medical code */}
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              placeholder="Inserisci o modifica codice"
-                              defaultValue={req.medicalCode || ""}
-                              id={`admin-code-input-${req.id}`}
-                              className="h-8 w-44 rounded-lg border border-black/10 bg-transparent px-2 text-xs outline-none focus:border-red-500"
-                            />
-                            <button
-                              onClick={() => {
-                                const inputVal = (document.getElementById(`admin-code-input-${req.id}`) as HTMLInputElement)?.value?.trim() || "";
-                                handleUpdateCode(req.id, inputVal);
-                              }}
-                              disabled={savingId === req.id}
-                              className="h-8 px-2.5 rounded-lg bg-neutral-900 text-white text-[11px] font-bold active:scale-95 transition shrink-0 hover:bg-neutral-800"
-                            >
-                              Salva
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-5 py-4 max-w-[220px]">
-                        <p className="text-xs text-black/75 dark:text-white/75 leading-relaxed break-words">
-                          {displayedReason(req)}
-                        </p>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <div className="space-y-2">
-                          <select
-                            value={req.status}
-                            disabled={savingId === req.id}
-                            onChange={(e) => handleStatusChange(req.id, e.target.value as any)}
-                            className={cn(
-                              "h-9 w-full rounded-xl border px-3 text-xs font-bold outline-none transition shadow-sm cursor-pointer",
-                              req.status === "APPROVED" && "bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/20 dark:border-emerald-900/30 dark:text-emerald-400",
-                              req.status === "REJECTED" && "bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-950/20 dark:border-rose-900/30 dark:text-rose-400",
-                              req.status === "PENDING" && "bg-amber-50 border-amber-200 text-amber-700 dark:bg-amber-950/20 dark:border-amber-900/30 dark:text-amber-400",
-                              req.status === "FLAGGED" && "bg-orange-50 border-orange-200 text-orange-700 dark:bg-orange-950/20 dark:border-orange-900/30 dark:text-orange-400"
-                            )}
-                          >
-                            <option value="PENDING" className="text-black bg-white dark:bg-[#121212] dark:text-white">In attesa</option>
-                            <option value="APPROVED" className="text-black bg-white dark:bg-[#121212] dark:text-white">Approvata</option>
-                            <option value="REJECTED" className="text-black bg-white dark:bg-[#121212] dark:text-white">Rifiutata</option>
-                            <option value="FLAGGED" className="text-black bg-white dark:bg-[#121212] dark:text-white">Segnalata</option>
-                          </select>
-                        </div>
-                      </td>
-                      {canManage ? <td className="px-5 py-4 text-right"><button type="button" onClick={() => void handleDelete(req.id)} disabled={savingId === req.id} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-[10px] font-black text-rose-700 transition hover:bg-rose-100 disabled:opacity-50">{savingId === req.id ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />} Elimina</button></td> : null}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </Card>
-
-      {inpsVerifier && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <Card className="w-full max-w-md p-6 bg-white dark:bg-[#121212] border border-black/10 dark:border-white/10 shadow-2xl rounded-3xl relative">
-            <button 
-              onClick={() => setInpsVerifier(null)} 
-              className="absolute right-4 top-4 size-8 flex items-center justify-center rounded-full bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-black/50 dark:text-white/50 transition"
-            >
-              <X className="size-4" />
-            </button>
-
-            <div className="flex items-center gap-3 border-b border-black/5 dark:border-white/5 pb-4 mb-5">
-              <ShieldCheck className="size-6 text-cyan-600" />
-              <div>
-                <h3 className="text-sm font-bold text-black dark:text-white">Assistente Verifica INPS</h3>
-                <p className="text-[11px] text-black/40 dark:text-white/40 font-semibold">{inpsVerifier.employeeName}</p>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              {/* Fiscal Code field */}
-              <div className="space-y-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-black/40 dark:text-white/40">1. Codice Fiscale</span>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 bg-neutral-50 dark:bg-white/[0.02] border border-black/10 dark:border-white/10 px-3 py-2 rounded-xl text-xs font-mono font-bold text-black dark:text-white select-all">
-                    {inpsVerifier.fiscalCode || "NON IMPOSTATO"}
-                  </div>
-                  {inpsVerifier.fiscalCode ? (
-                    <Button
-                      onClick={() => {
-                        navigator.clipboard.writeText(inpsVerifier.fiscalCode);
-                        setCopiedField("cf");
-                        setTimeout(() => setCopiedField(null), 2000);
-                      }}
-                      className={cn(
-                        "h-9 px-4 rounded-xl text-xs font-bold text-white shrink-0 shadow-sm transition-all duration-300",
-                        copiedField === "cf" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-cyan-600 hover:bg-cyan-700"
-                      )}
-                    >
-                      {copiedField === "cf" ? "Copiato!" : "Copia"}
-                    </Button>
-                  ) : (
-                    <span className="text-[10px] text-rose-500 font-bold">Imposta nel profilo</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Protocol Code field */}
-              <div className="space-y-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-black/40 dark:text-white/40">2. Numero Protocollo (PUC)</span>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 bg-neutral-50 dark:bg-white/[0.02] border border-black/10 dark:border-white/10 px-3 py-2 rounded-xl text-xs font-mono font-bold text-black dark:text-white select-all">
-                    {inpsVerifier.protocolCode}
-                  </div>
-                  <Button
-                    onClick={() => {
-                      navigator.clipboard.writeText(inpsVerifier.protocolCode);
-                      setCopiedField("protocol");
-                      setTimeout(() => setCopiedField(null), 2000);
-                    }}
-                    className={cn(
-                      "h-9 px-4 rounded-xl text-xs font-bold text-white shrink-0 shadow-sm transition-all duration-300",
-                      copiedField === "protocol" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-cyan-600 hover:bg-cyan-700"
-                    )}
-                  >
-                    {copiedField === "protocol" ? "Copiato!" : "Copia"}
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-6 pt-4 border-t border-black/5 dark:border-white/5 flex gap-3">
-              <Button
-                onClick={() => setInpsVerifier(null)}
-                className="flex-1 h-10 rounded-xl text-xs font-bold border border-black/10 bg-transparent text-black hover:bg-neutral-50 dark:border-white/10 dark:text-white dark:hover:bg-white/5"
-              >
-                Chiudi
-              </Button>
-              <a
-                href="https://serviziweb2.inps.it/AS0207/AttestatiMalCittadino/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 h-10 rounded-xl text-xs font-bold bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-100 flex items-center justify-center gap-1.5 shadow-md"
-              >
-                <ExternalLink className="size-3.5" /> Apri Portale INPS
-              </a>
-            </div>
-          </Card>
-        </div>
-      )}
+        <div className={styles.bars}>{series.map((value,i)=>
+          <button key={i} aria-label={months[i]+", "+value+" giorni"} aria-pressed={month===i} onClick={()=>setMonth(month===i?undefined:i)}>
+            <b>{value}</b><span style={{height:Math.max(3,78*value/peak)}}/>{months[i].slice(0,3)}
+          </button>)}</div>
+      </section>
     </div>
-  );
+    <section className={styles.register}>
+      <div className={styles.toolbar}>
+        <div className={styles.tabs}>
+          <button aria-pressed={!report} onClick={()=>setReport(false)}>Registro</button>
+          <button aria-pressed={report} onClick={()=>setReport(true)}>Per dipendente</button>
+        </div>
+        <label className={styles.search}><Search/><input type="search" aria-label="Cerca nel registro" placeholder="Nome, nota o protocollo" value={searchQuery} onChange={e=>setSearchQuery(e.target.value)}/></label>
+        <select aria-label="Dipendente" value={selectedWorkerId} onChange={e=>setSelectedWorkerId(e.target.value)}>
+          <option value="">Tutti i dipendenti</option>
+          {workers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
+        </select>
+      </div>
+      {message && !openCreate && <p role="status">{message}</p>}
+      <div className={styles.filters}>
+        {report ? ([["UNJUSTIFIED","Senza certificato"],["JUSTIFIED","Tutto certificato"],["ALL","Tutti"]] as const).map(([v,label])=>
+          <button key={v} aria-pressed={workerReportView===v} onClick={()=>setWorkerReportView(v)}>{label} · {workerReportCounts[v]}</button>)
+          : ([["all","Tutte"],["without","Senza certificato"],["with","Con certificato"]] as const).map(([v,label])=>
+            <button key={v} aria-pressed={certificate===v} onClick={()=>setCertificate(v)}>{label} · {filteredRequests.filter(r=>v==="all"||!!r.medicalCode===(v==="with")).length}</button>)}
+        {(searchQuery||selectedWorkerId||month!==undefined||(!report&&certificate!=="all"))&&<button onClick={resetFilters}><X/>Azzera filtri</button>}
+      </div>
+      {report ? visibleWorkerStats.map(w=>
+        <button className={styles.worker} key={w.id} onClick={()=>{setSelectedWorkerId(w.id);setReport(false);setCertificate("all")}}>
+          <Avatar url={w.photoUrl} name={w.name}/><span>{w.name}<small>{w.count} pratiche · {w.justifiedDays} giorni con certificato · {w.unjustifiedDays} senza</small></span>
+          <b>{w.days} {w.days===1?"giorno":"giorni"}</b><ChevronRight/>
+        </button>)
+      : rows.map(r=>{
+        const count=daysInPeriod(r.startDate,r.endDate,year,month);
+        return <details key={r.id} className={styles.record}>
+          <summary>
+            <span className={styles.person}><Avatar name={r.employeeName} url={r.employeePhoto}/>{r.employeeName}</span>
+            <span className={styles.date}>{formatDate(r.startDate)}{r.endDate!==r.startDate&&" – "+formatDate(r.endDate)}
+              <small>{count} {count===1?"giorno":"giorni"} nel periodo</small>
+            </span>
+            <span className={r.medicalCode?styles.verified:styles.missing}>{r.medicalCode?<><ShieldCheck/>Con certificato</>:"Senza certificato"}</span>
+            <span className={styles.state}>{states[r.status]}</span><ChevronDown/>
+          </summary>
+          <div className={styles.detail}>
+            <div>
+              {canManage&&<button disabled={!!savingId} onClick={()=>{
+                setDateError("");setEditing({row:r,start:r.startDate.slice(0,10),end:r.endDate.slice(0,10)});
+              }}><CalendarDays/>Modifica date</button>}
+              <h3>Note</h3>{r.startTime&&<p>{r.startTime} – {r.endTime}</p>}<p>{displayedReason(r)}</p>
+              {r.employeeFiscalCode&&<button onClick={()=>copy(r.employeeFiscalCode!,"cf")}><Copy/>{copiedField==="cf"?"Copiato":r.employeeFiscalCode}</button>}
+            </div>
+            <div>
+              <form onSubmit={e=>{e.preventDefault();handleUpdateCode(r.id,String(new FormData(e.currentTarget).get("code")).trim())}}>
+                <label>Protocollo INPS<input key={r.medicalCode} name="code" placeholder="Inserisci codice" defaultValue={r.medicalCode||""}/></label>
+                <button className={dashboard.planning} disabled={!!savingId}>Salva</button>
+              </form>
+              {r.medicalCode&&<button onClick={()=>setInpsVerifier({employeeName:r.employeeName,fiscalCode:r.employeeFiscalCode||"",protocolCode:r.medicalCode!})}><ExternalLink/>Verifica INPS</button>}
+            </div>
+            <div><label>Stato<select value={r.status} disabled={!!savingId} onChange={e=>handleStatusChange(r.id,e.target.value as SickRequest["status"])}>
+              {Object.entries(states).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+            </select></label>
+            {canManage&&<button disabled={!!savingId} onClick={()=>handleDelete(r.id)}><Trash2/>Elimina pratica</button>}</div>
+          </div>
+        </details>
+      })}
+      {(report?!visibleWorkerStats.length:!rows.length)&&<p className={styles.empty}>{report?"Nessun dipendente in questa categoria.":"Nessuna pratica per i filtri selezionati."}</p>}
+    </section>
+    {editing&&canManage&&<Modal title="Modifica date" close={()=>setEditing(null)}>
+      <p>{editing.row.employeeName}<small>Periodo attuale · {formatDate(editing.row.startDate)} – {formatDate(editing.row.endDate)}</small></p>
+      <form className={styles.create} onSubmit={e=>{e.preventDefault();saveDates()}}>
+        <div className={styles.dates}>
+          <label>Dal<input required type="date" value={editing.start} onChange={e=>setEditing({...editing,start:e.target.value})}/></label>
+          <label>Al<input required type="date" min={editing.start} value={editing.end} onChange={e=>setEditing({...editing,end:e.target.value})}/></label>
+        </div>
+        {editing.start>editing.end&&<p role="alert">La data finale deve essere uguale o successiva a quella iniziale.</p>}
+        {editing.row.status==="APPROVED"&&<p>Nel planning, l’assenza sostituirà i turni dei giorni aggiunti. Per i giorni rimossi dovrai verificare i turni.</p>}
+        {dateError&&<p role="alert">{dateError}</p>}
+        <button className={dashboard.planning} disabled={!!savingId||editing.start>editing.end||
+          (editing.start===editing.row.startDate.slice(0,10)&&editing.end===editing.row.endDate.slice(0,10))}>
+          <Check/>{savingId?"Salvataggio…":"Salva date"}
+        </button>
+      </form>
+    </Modal>}
+    {openCreate&&canManage&&<Modal title="Nuova assenza" close={()=>setOpenCreate(false)}>
+      <form className={styles.create} onSubmit={e=>{e.preventDefault();handleCreate()}}>
+        <label>Dipendente<select required value={createForm.userId} onChange={e=>setCreateForm({...createForm,userId:e.target.value})}>
+          <option value="">Seleziona</option>{workers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
+        </select></label>
+        <div className={styles.dates}>
+          <label>Dal<input required type="date" value={createForm.startDate} onChange={e=>setCreateForm({...createForm,startDate:e.target.value,endDate:e.target.value>createForm.endDate?e.target.value:createForm.endDate})}/></label>
+          <label>Al<input required type="date" min={createForm.startDate} value={createForm.endDate} onChange={e=>setCreateForm({...createForm,endDate:e.target.value})}/></label>
+        </div>
+        <label>Protocollo INPS<input placeholder="Facoltativo" value={createForm.medicalCode} onChange={e=>setCreateForm({...createForm,medicalCode:e.target.value})}/>
+          <small>Senza protocollo la pratica resta un’assenza.</small></label>
+        <label>Nota<textarea rows={3} placeholder="Facoltativa" value={createForm.reason} onChange={e=>setCreateForm({...createForm,reason:e.target.value})}/></label>
+        {message&&<p role="alert">{message}</p>}
+        <button className={dashboard.planning} disabled={!!savingId}><Check/>{savingId?"Salvataggio…":"Salva pratica"}</button>
+      </form>
+    </Modal>}
+    {inpsVerifier&&<Modal title="Verifica INPS" close={()=>setInpsVerifier(null)}>
+      <p>{inpsVerifier.employeeName}</p>
+      {([["cf","Codice fiscale",inpsVerifier.fiscalCode],["protocol","Protocollo INPS",inpsVerifier.protocolCode]] as const).map(([key,title,value])=>
+        <div key={key} className={styles.line}><div><small>{title}</small>{value||"Manca nel profilo"}</div>
+          {value&&<button onClick={()=>copy(value,key)}><Copy/>{copiedField===key?"Copiato":"Copia"}</button>}
+        </div>)}
+      <a className={dashboard.planning} href="https://serviziweb2.inps.it/AS0207/AttestatiMalCittadino/" target="_blank" rel="noopener noreferrer">Apri portale INPS<ExternalLink/></a>
+    </Modal>}
+  </div>
 }

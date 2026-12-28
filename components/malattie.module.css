@@ -1,0 +1,92 @@
+.page {font-size:14px;line-height:1.45}
+.page :is(button,a,summary){cursor:pointer}
+.page button:disabled {opacity:.55;cursor:wait}
+.page :focus-visible {outline:3px solid #ca70a1;outline-offset:2px}
+.page :is(h1,h2,h3){font-family:inherit;color:var(--ink)}
+.page h2 {font-size:20px;letter-spacing:-.04em;font-weight:680}
+.page h3,.page label {font-size:13px;font-weight:620;min-width:0}
+.page small {display:block;color:var(--muted);font-size:12px;font-weight:500;margin-top:3px}
+.page svg:not([viewBox="0 0 720 210"]){width:18px;height:18px;flex-shrink:0}
+.header,.actions,.line,.year,.year a,.label,.split,.tabs,.filters,.person,.worker,.verified,.detail button,.modal button,.filters button,.detail form {display:flex;align-items:center;gap:9px}
+.header,.line{justify-content:space-between;flex-wrap:wrap}
+.year,.tabs {background:var(--surface);border-radius:24px;font-weight:650}
+.year a,.modal button,.detail button {min-width:42px;min-height:44px;justify-content:center}
+.year a:hover,.modal button:not([type]):hover,.detail button[type=button]:hover {color:var(--accent)}
+.hero .split {gap:clamp(15px,3vw,40px);font-size:13px;font-weight:550;text-shadow:0 1px 5px #311725}
+.split b {display:block;font-size:23px}
+.label{font-size:16px;font-weight:600}
+.chart,.register,.modal {background:var(--surface);color:var(--ink);border-radius:25px;padding:22px;min-width:0}
+.chart{display:flex;flex-direction:column;justify-content:space-between}
+.chart .line button,.filters button,.tabs button {font-size:13px;min-height:38px;border-radius:22px;font-weight:600;padding:0 13px;color:var(--muted)}
+.chart .line button,.filters button[aria-pressed=true]{color:var(--accent);background:var(--selection)}
+.bars {display:grid;grid-template-columns:repeat(12,minmax(0,1fr));margin-top:14px}
+.bars button {display:flex;flex-direction:column;justify-content:end;align-items:center;gap:7px;min-height:135px;color:var(--muted);font-size:12px;text-transform:capitalize;border-radius:12px}
+.bars button span {width:55%;max-width:28px;background:#f6bed9;border-radius:10px 10px 4px 4px}
+.bars button:hover,.bars button[aria-pressed=true]{background:var(--selection);color:var(--accent)}
+.bars button[aria-pressed=true] span {background:var(--accent)}
+.toolbar {display:grid;grid-template-columns:auto minmax(0,1fr) minmax(150px,22%);gap:12px;align-items:center}
+.tabs {background:color-mix(in srgb,var(--line) 54%,transparent);padding:4px;gap:0}
+.tabs button[aria-pressed=true]{background:#f6bed9;color:#311725}
+.page :is(input,textarea,select){display:block;font:inherit;font-weight:500;font-size:14px;color:var(--ink);background:var(--surface);padding:10px 13px;border:1px solid var(--line);border-radius:14px;min-height:44px;width:100%;min-width:0}
+.page :is(input,textarea)::placeholder{color:var(--muted)}
+.search {position:relative}
+.search svg{position:absolute;left:14px;top:13px;color:var(--muted)}
+.page .search input{padding-left:42px}
+.filters {flex-wrap:wrap;gap:5px;margin:17px 0}
+.filters button:hover,.tabs button:hover {text-decoration:underline}
+.record,.worker {border-top:1px solid var(--line)}
+.record summary {display:grid;align-items:center;grid-template-columns:1.3fr 1.2fr 1fr .8fr 20px;gap:14px;list-style:none;padding:17px 4px}
+.record summary::-webkit-details-marker {display:none}
+.record summary:hover,.worker:hover,.record[open] summary {color:var(--accent)}
+.record[open] summary>svg {transform:rotate(180deg)}
+.person,.worker {font-weight:620;overflow-wrap:anywhere}
+.avatar {height:42px;width:42px;display:grid;place-items:center;flex:none;border-radius:50%;object-fit:cover;color:var(--accent);background:var(--selection)}
+.date,.state {font-size:13px}
+.verified,.missing {font-size:12px;font-weight:650;border-radius:14px;width:fit-content;padding:6px 10px;background:var(--selection);color:var(--accent)}
+.verified {background:#ddf6ee;color:#155f50;gap:5px}
+.state {color:var(--muted)}
+.detail {display:grid;grid-template-columns:1fr 1.1fr .8fr;gap:20px;padding:18px;background:color-mix(in srgb,var(--line) 30%,transparent);border-radius:18px;margin-bottom:16px;overflow-wrap:anywhere}
+.detail form {align-items:end}
+.detail label :is(input,select),.create label :is(input,select,textarea){margin-top:6px}
+.detail button:not([class]),.modal button:not([class]){color:var(--accent);font-weight:600;font-size:13px}
+.worker {width:100%;padding:14px 0;text-align:left}
+.worker b {margin-left:auto;white-space:nowrap}
+.empty {text-align:center;padding:35px 0;color:var(--muted)}
+.page p[role]{padding:12px;border-radius:14px;background:var(--selection);color:var(--accent);margin-top:10px}
+.modal {position:fixed;inset:0;margin:auto;width:min(480px,94vw);max-height:90dvh;border:1px solid var(--line);overflow:auto}
+.modal::backdrop {background:#150c17a3;backdrop-filter:blur(5px)}
+.modal>*+* {margin-top:18px}
+.modal>a {width:100%}
+.create,.dates {display:grid;gap:16px}
+.dates {grid-template-columns:repeat(2,minmax(0,1fr))}
+@container (max-width:880px){
+ .toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .tabs {grid-column:1/-1;width:fit-content}
+ .record summary{grid-template-columns:1fr 1fr 20px;gap:7px}
+ .record summary>svg{grid-column:3;grid-row:1/3}
+ .record summary .date{grid-column:2;grid-row:1}
+ .detail {grid-template-columns:1fr}
+}
+@container (max-width:580px){
+ .actions {width:100%;justify-content:space-between;gap:4px}
+ .actions button {padding:0 12px;font-size:13px;gap:5px}
+ .year {gap:2px}
+ .chart,.register{padding:14px;border-radius:20px}
+ .chart h2 {font-size:17px}
+ .bars button {font-size:11px}
+ .toolbar{grid-template-columns:minmax(0,1fr);gap:9px}
+ .tabs {width:100%}
+ .tabs button {flex:1;padding:0 3px}
+ .filters {gap:3px;margin:10px 0}
+ .filters button,.chart .line button{padding:0 7px;font-size:12px}
+ .record summary {grid-template-columns:1fr auto;gap:8px;padding:14px 0}
+ .record summary .date{grid-column:1/-1;grid-row:2}
+ .record summary>svg{grid-column:2;grid-row:1;justify-self:end}
+ .date small {display:inline}
+ .date small:before {content:" · "}
+ .detail {padding:12px;gap:12px}
+ .page :is(input,select,textarea){font-size:16px}
+ .modal{padding:16px}
+ .dates {grid-template-columns:1fr}
+ .hero .split{font-size:12px}
+}

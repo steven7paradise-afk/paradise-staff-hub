@@ -48,7 +48,7 @@ export default async function MalattiePage(props: {
       },
     },
     include: {
-      user: true,
+      user: { select: { name: true, photo_url: true, fiscal_code: true } },
     },
     orderBy: {
       start_date: "desc",
@@ -73,13 +73,13 @@ export default async function MalattiePage(props: {
   });
 
   // Helper formatting values
-  const yearLabel = `Anno ${year}`;
+
   const prevYearUrl = `/malattie?year=${year - 1}`;
   const nextYearUrl = `/malattie?year=${year + 1}`;
 
   return (
-    <AppShell title="Malattie" subtitle="Gestione dei certificati medici e delle assenze dello staff.">
-      <div className="administrative-night-page">
+    <AppShell title="Malattie" hideHeader transparentMain role={session.user.role}>
+
       <MalattieManager
         initialRequests={requests.map((r) => ({
           id: r.id,
@@ -102,11 +102,11 @@ export default async function MalattiePage(props: {
           photoUrl: w.photo_url
         }))}
         currentRole={session.user.role}
-        monthLabel={yearLabel}
-        prevMonthUrl={prevYearUrl}
-        nextMonthUrl={nextYearUrl}
+        key={year} year={year}
+        prevYearUrl={prevYearUrl}
+        nextYearUrl={nextYearUrl}
       />
-      </div>
+
     </AppShell>
   );
 }
