@@ -1,3 +1,4 @@
+import { visibleNote } from "@/lib/note-audience";
 import { NextRequest, NextResponse } from "next/server";
 import { appointmentDateKey, appointmentDayBoundaryIso, isAppointmentDateKey } from "@/lib/appointment-date";
 import { appointmentsPcCookieName, checkPCAuthorization } from "@/lib/appointments-pc-auth";
@@ -93,8 +94,7 @@ export async function GET(request: NextRequest) {
     select: { key: true, value: true },
   }) : [];
   const officeNotes = new Map(officeNoteSettings.map(({ key, value }) => {
-    const text = value && typeof value === "object" && !Array.isArray(value) &&
-      "text" in value && typeof value.text === "string" ? value.text.trim() : "";
+    const text = visibleNote(value, false);
     return [key.slice("appointment_office_note:".length), text];
   }));
 

@@ -1,3 +1,4 @@
+import { visibleNote } from "@/lib/note-audience";
 import bcrypt from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -222,6 +223,10 @@ export async function POST(request: Request) {
   );
   const noteId = (id: string) => stationNoteId(worker.id, id);
   if (body.action === "agenda") {
+    const office = new Map((await prisma.setting.findMany({
+      where: { key: { in: visits.map(v => "appointment_office_note:" + v.booking.id) } },
+      select: { key: true, value: true }
+    })).map(row => [row.key, row.value]));
     const notes = await prisma.shopifyOrderComment.findMany({
       where: { id: { in: visits.map((v) => noteId(v.booking.id)) } },
       select: { id: true, message: true },
@@ -243,6 +248,7 @@ export async function POST(request: Request) {
               .join(" ") ||
             "Cliente",
           service: b.service?.title || "Servizio",
+          officeNote: visibleNote(office.get("appointment_office_note:" + b.id), false, worker.id, true) || undefined,
           note: notes.find((n) => n.id === noteId(b.id))?.message ?? "",
         }))
         .sort((a, b) => a.start.localeCompare(b.start)),

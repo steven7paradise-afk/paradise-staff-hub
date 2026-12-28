@@ -33,6 +33,7 @@ test("station uses the signed-in worker for lists and notes, including shared an
     booking("away", ["A"], "Duomo"),
   ];
   let reassigned = false;
+  let audience = ["A"];
   mock(
     prisma.setting,
     "findUnique",
@@ -43,7 +44,11 @@ test("station uses the signed-in worker for lists and notes, including shared an
           ? { value: state }
           : null,
   );
-  mock(prisma.setting, "findMany", async () =>
+  mock(prisma.setting, "findMany", async ({where}: {where:{key:{in:string[]}}}) =>
+    where.key.in.includes("appointment_office_note:shared") ? [
+      {key:"appointment_office_note:shared",value:{text:"Solo A",recipientIds:audience}},
+      {key:"appointment_office_note:mine",value:{text:"Solo B",recipientIds:["B"]}},
+    ] :
     reassigned
       ? [
           {
@@ -103,6 +108,10 @@ test("station uses the signed-in worker for lists and notes, including shared an
     ["mine", "shared"],
   );
   assert.equal(visits[1].note, "");
+  assert.equal(visits[0].officeNote, undefined);
+  assert.equal(visits[1].officeNote, "Solo A");
+  audience = [];
+  assert.equal((await (await call("agenda")).json()).visits[1].officeNote, undefined);
   assert.equal((await call("save", "other")).status, 403);
   assert.equal((await call("save", "shared")).status, 200);
   assert.equal(saved, stationNoteId("A", "shared"));

@@ -1,3 +1,7 @@
+import { maySaveNote, noteAudience, noteManager, validRecipients } from "@/lib/note-audience";
+import { noteWorkers } from "@/lib/note-workers";
+import { canAccessForUser, canEditForUser } from "@/lib/roles";
+import type { CowlendarBooking } from "@/lib/cowlendar";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getOperationalUser } from "@/lib/operational-session";
@@ -20,21 +24,22 @@ export async function POST(request: NextRequest) {
     ? null
     : await prisma.user.findUnique({
         where: { id: operationalUser.id },
-        select: { mansione: true, location: { select: { name: true } } },
+        select: { id:true, role:true, access_list:true, mansione: true, location: { select: { name: true } } },
       }).catch(() => null);
-  if (!canManageAppointmentOfficeNotes({
+  const legacyEditor = canManageAppointmentOfficeNotes({
     role: operationalUser.role,
     mansione: userAccess?.mansione,
     locationName: userAccess?.location?.name,
     isPC: operationalUser.isPC,
-  })) {
+  });
+  if (!legacyEditor && userAccess?.role !== "RESPONSABILE") {
     return NextResponse.json({ error: "Solo il personale di Ufficio Paradise o Corso Buenos Aires può modificare questa nota" }, { status: 403 });
   }
 
   try {
     const body = await request.json();
     const bookingId = String(body?.bookingId || "").trim();
-    const text = String(body?.text || "").trim();
+    let text = String(body?.text || "").trim();
 
     if (!bookingId || bookingId.length > 200 || !text) {
       return NextResponse.json({ error: "Dati incompleti" }, { status: 400 });
@@ -43,10 +48,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "La nota può contenere al massimo 1000 caratteri" }, { status: 400 });
     }
 
+    const sharing = body.recipientIds !== undefined;
+    if (sharing) {
+      const row = await prisma.appointmentArchive.findUnique({where:{id:bookingId},select:{payload:true}});
+      const booking = row?.payload as unknown as CowlendarBooking | undefined;
+      if (operationalUser.isPC || !userAccess || !booking || !noteManager(userAccess.role,userAccess.location?.name,booking) ||
+        !await canAccessForUser(prisma,"/appointments",userAccess)) return NextResponse.json({error:"Condivisione non autorizzata."},{status:403});
+      const edit = await canEditForUser(prisma,"/appointments",userAccess);
+      if (!edit && (userAccess.role !== "RESPONSABILE" || typeof body.previousText !== "string" || !maySaveNote(false, body.previousText, text))) return NextResponse.json({error:"Puoi modificare solo i destinatari."},{status:403});
+      if (!edit) text = body.previousText;
+      if (!validRecipients(body.recipientIds,(await noteWorkers([booking]))(bookingId))) return NextResponse.json({error:"Verifica le persone assegnate."},{status:400});
+    } else if (!legacyEditor) return NextResponse.json({error:"Modifica non autorizzata."},{status:403});
+    const version = randomUUID();
     const key = `${NOTE_KEY_PREFIX}${bookingId}`;
     const agendaRange = visibleAgendaRange(body.range);
     const agendaRevision = await saveAppointmentChange(async (tx) => {
-      if (agendaRange) {
+      {
         await tx.$executeRaw`
           INSERT INTO settings (id, key, value)
           VALUES (${randomUUID()}, ${key}, '{}'::jsonb)
@@ -54,15 +71,21 @@ export async function POST(request: NextRequest) {
         `;
         await tx.$queryRaw`SELECT id FROM settings WHERE key = ${key} FOR UPDATE`;
       }
+      const original = await tx.setting.findUniqueOrThrow({where:{key}});
+      const current = noteAudience(original.value);
+      if ((!sharing && current.restricted) || (sharing && (body.previousVersion !== current.version || body.previousText !== current.text))) throw new Error("STALE_NOTE");
+      const value = {text, recipientIds: sharing ? body.recipientIds as string[] : [], version};
       const revision = agendaRange
-        ? await readAppointmentEditRevisions(tx, agendaRange, bookingId, { kind: "office-note", text })
+        ? await readAppointmentEditRevisions(tx, agendaRange, bookingId, { kind: "office-note", text, version })
         : undefined;
-      await tx.setting.upsert({ where: { key }, create: { key, value: { text } }, update: { value: { text } } });
+      const saved = await tx.setting.updateMany({where:{key, value:{equals:original.value!}},data:{value}});
+      if (saved.count !== 1) throw new Error("STALE_NOTE");
       return revision;
     });
 
-    return NextResponse.json({ bookingId, text, agendaRevision });
+    return NextResponse.json({ bookingId, text, version, agendaRevision });
   } catch (error) {
+    if (error instanceof Error && error.message === "STALE_NOTE") return NextResponse.json({error:"La nota è cambiata o riservata. Aggiorna l’agenda."},{status:409});
     console.error("Failed to save office appointment note:", error);
     return NextResponse.json({ error: "Errore durante il salvataggio della nota" }, { status: 500 });
   }

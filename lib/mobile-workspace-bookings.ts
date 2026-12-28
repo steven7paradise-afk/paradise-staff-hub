@@ -1,3 +1,4 @@
+import { noteManager } from "./note-audience";
 import { getCowlendarBookingsForRange } from "./cowlendar";
 import { appointmentDayBoundaryIso } from "./appointment-date";
 import { bookingBelongsToSalon, isWorkspaceAdmin } from "./mobile-workspace-policy";
@@ -11,5 +12,7 @@ export async function workspaceBookings(context: NonNullable<Awaited<ReturnType<
   const unrestricted = !context.device && context.auth && isWorkspaceAdmin(context.auth.user.role);
   const locationName = context.location?.name ?? context.auth?.user.location?.name ?? "";
   return [...new Map(bookings.filter((booking) => unrestricted ||
-    bookingBelongsToSalon(booking.service?.title, locationName)).map((booking) => [booking.id, booking])).values()];
+    (!context.device && context.auth?.user.role === "RESPONSABILE"
+      ? noteManager(context.auth.user.role, locationName, booking)
+      : bookingBelongsToSalon(booking.service?.title, locationName))).map((booking) => [booking.id, booking])).values()];
 }

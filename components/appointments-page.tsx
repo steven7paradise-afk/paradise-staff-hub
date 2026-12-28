@@ -1,3 +1,6 @@
+import { noteAudience, noteManager, visibleNote } from "@/lib/note-audience";
+import { noteWorkers } from "@/lib/note-workers";
+import { canEditForUser } from "@/lib/roles";
 import { appointmentCustomerPhone } from "@/lib/appointment-visits";
 import { readAppointmentArchive, scheduleAppointmentArchive, scheduleTodayAppointmentRecovery } from "@/lib/appointment-archive";
 import { agendaSalonScope, resolveAgendaAppointmentSalon } from "@/lib/appointment-booking-salon";
@@ -441,15 +444,11 @@ export default async function AppointmentsPage({
   const statusSetting = overrides.find(row => row.key === "appointment_status_overrides");
   const botUpdateSetting = overrides.find(row => row.key === "appointment_bot_updates");
   const teamOverrideSetting = overrides.find(row => row.key === "appointment_team_overrides");
-  const officeNotes = new Map<string, string>();
-  for (const setting of officeNoteSettings) {
-    const bookingId = setting.key.slice("appointment_office_note:".length);
-    const value = setting.value;
-    const text = value && typeof value === "object" && !Array.isArray(value) && "text" in value
-      ? String((value as { text?: unknown }).text || "").trim()
-      : "";
-    if (bookingId && text) officeNotes.set(bookingId, text);
-  }
+  const noteValues = new Map(officeNoteSettings.map(row => [row.key, row.value]));
+  const viewer = !isPC && !arrivalOnly ? accessUser : null;
+  const mayEdit = !!viewer && await canEditForUser(prisma, "/appointments", viewer);
+  const candidatesFor = await noteWorkers(safeBookings);
+
 
   const statusOverrides =
     statusSetting?.value && typeof statusSetting.value === "object" && !Array.isArray(statusSetting.value)
@@ -490,6 +489,11 @@ export default async function AppointmentsPage({
   const serializedBookings = safeBookings
     .map((booking) => {
       const bookingDate = new Date(booking.start_date);
+      const noteValue = noteValues.get("appointment_office_note:" + booking.id);
+      const audience = noteAudience(noteValue);
+      const manager = noteManager(viewer?.role, viewer?.location?.name, booking);
+      const eligible = candidatesFor(booking.id);
+      const canShare = manager && (mayEdit || (viewer?.role === "RESPONSABILE" && !!audience.text.trim()));
 
       const cowlendarBookingTeammates = (booking.teammates ?? [])
         .flatMap((mate) => {
@@ -632,7 +636,9 @@ export default async function AppointmentsPage({
         createdAt: booking.created_at || null,
         updatedAt: booking.updated_at || null,
         notesText: notesText || null,
-        paradiseNote: officeNotes.get(String(booking.id)) || null,
+        paradiseNote: visibleNote(noteValue, manager, eligible.find(x => x.id === viewer?.id)?.id) || null,
+        noteSharing: canShare ? { readOnly: !mayEdit, workers: eligible, version: audience.version, recipientIds: eligible.filter(x=>audience.recipientIds.includes(x.id)).map(x=>x.id) } : undefined,
+        noteLocked: audience.restricted && !canShare,
         extraDetails,
       };
     })

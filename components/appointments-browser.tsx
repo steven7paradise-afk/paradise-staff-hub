@@ -358,6 +358,8 @@ type AppointmentRecord = {
   updatedAt?: string | null;
   notesText?: string | null;
   paradiseNote?: string | null;
+  noteSharing?: {readOnly: boolean; workers: {id:string; name:string}[]; version:string; recipientIds:string[]};
+  noteLocked?: boolean;
   extraDetails?: Array<{ label: string; value: string }>;
 };
 
@@ -1421,6 +1423,8 @@ export function AppointmentsBrowser({
     touch?: boolean;
   } | null>(null);
   const [quickNoteBookingId, setQuickNoteBookingId] = useState<string | null>(null);
+  const [recipients, setRecipients] = useState<string[]>([]);
+  const [savedShares, setSavedShares] = useState<Record<string,{recipientIds:string[]; version:string}>>({});
   const [quickNoteText, setQuickNoteText] = useState("");
   const [paradiseNotes, setParadiseNotes] = useState<Record<string, string>>(() =>
     Object.fromEntries(initialBookings.map((booking) => [booking.id, booking.paradiseNote || ""])),
@@ -1730,8 +1734,11 @@ export function AppointmentsBrowser({
       booking.id,
       savingTeamIds.has(booking.id) && current[booking.id] ? current[booking.id] : booking.teammates,
     ])));
-    setParadiseNotes(Object.fromEntries(initialBookings.map((booking) => [booking.id, booking.paradiseNote || ""])));
   }, [initialBookings, repubblicaBoard, savingTeamIds]);
+  useEffect(() => {
+    setSavedShares({});
+    setParadiseNotes(Object.fromEntries(initialBookings.map((booking) => [booking.id, booking.paradiseNote || ""])));
+  }, [initialBookings]);
 
   const normalizedSearch = normalizeSearchValue(searchTerm);
   function getBookingTeam(booking?: AppointmentRecord | null): BookingTeammate[] {
@@ -3791,7 +3798,8 @@ export function AppointmentsBrowser({
     : null;
 
   function openQuickNote(booking: AppointmentRecord) {
-    if (!canManageParadiseNotes) return;
+    if (booking.noteLocked || (!canManageParadiseNotes && !booking.noteSharing)) return;
+    setRecipients((savedShares[booking.id] ?? booking.noteSharing)?.recipientIds ?? []);
     setQuickNoteBookingId(booking.id);
     setQuickNoteText(paradiseNotes[booking.id] || booking.paradiseNote || "");
   }
@@ -3806,6 +3814,7 @@ export function AppointmentsBrowser({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           bookingId: quickNoteBooking.id,
+          ...(quickNoteBooking.noteSharing ? {recipientIds: recipients, previousVersion: (savedShares[quickNoteBooking.id] ?? quickNoteBooking.noteSharing).version, previousText: paradiseNotes[quickNoteBooking.id] ?? quickNoteBooking.paradiseNote ?? ""} : {}),
           text: savedText,
           range: agendaRange,
         }),
@@ -3813,6 +3822,7 @@ export function AppointmentsBrowser({
       if (handleExpiredPcWorker(response)) return;
       const note = await response.json().catch(() => null);
       if (!response.ok || typeof note?.text !== "string") throw new Error(note?.error || "Nota non salvata");
+      if (quickNoteBooking.noteSharing) setSavedShares(current=>({...current,[quickNoteBooking.id]:{version:note.version,recipientIds:recipients}}));
       setParadiseNotes((current) => ({ ...current, [quickNoteBooking.id]: note.text }));
       acknowledgeAgendaRevision(note.agendaRevision);
       setQuickNoteBookingId(null);
@@ -6001,7 +6011,7 @@ export function AppointmentsBrowser({
                   key={clientControlForm.bookingId}
                   serviceDate={initialBookings.find(booking => booking.id === clientControlForm.bookingId)?.startDate}
                   officeNote={String(paradiseNotes[clientControlForm.bookingId || ""] || initialBookings.find(booking => booking.id === clientControlForm.bookingId)?.paradiseNote || "")}
-                  onEditOfficeNote={canManageParadiseNotes && clientControlBooking ? () => openQuickNote(clientControlBooking) : undefined}
+                  onEditOfficeNote={clientControlBooking && !clientControlBooking.noteLocked && (canManageParadiseNotes || clientControlBooking.noteSharing) ? () => openQuickNote(clientControlBooking) : undefined}
                   workers={clientControlEmployeeOptions}
                   sections={reconcileWorkerServices(clientControlForm.workerServices || [], orderedServiceStaff(clientControlForm.staffIds, clientControlForm.primaryStaffId))}
                   disabled={clientControlLoading || !clientControlHistoryLoaded || savingTeamIds.has(clientControlForm.bookingId ?? "")}
@@ -7366,7 +7376,7 @@ export function AppointmentsBrowser({
                                 </div> : <p className={`visit-service mt-1 leading-snug text-[#6F6269] ${repubblicaBoard ? "text-sm font-medium" : "line-clamp-2 text-[10px] font-bold"}`}>{booking.serviceTitle}</p>}
                                 {visit.length === 1 ? renderArrivalTiming(booking) : null}
                                 {visit.length === 1 ? renderMarkArrived(booking) : null}
-                                {paradiseNote || canManageParadiseNotes ? (
+                                {paradiseNote || (!booking.noteLocked && (canManageParadiseNotes || booking.noteSharing)) ? (
                                   <div className="mt-2.5 border-t border-[#EBECF0] pt-2">
                                     {paradiseNote ? (
                                       <div className="appointments-board-office-note relative overflow-hidden rounded-xl border border-[#E8D7A6] bg-[#FFF7E6] transition hover:bg-[#FFF0C2]">
@@ -7375,11 +7385,11 @@ export function AppointmentsBrowser({
                                           onClick={(event) => {
                                             event.preventDefault();
                                             event.stopPropagation();
-                                            if (canManageParadiseNotes) openQuickNote(booking);
+                                            if ((!booking.noteLocked && (canManageParadiseNotes || booking.noteSharing))) openQuickNote(booking);
                                             else void openClientControlForBooking(booking, undefined, true, column);
                                           }}
-                                          className={`w-full p-2 text-left ${canManageParadiseNotes ? "pr-10" : ""}`}
-                                          aria-label={canManageParadiseNotes ? `Apri nota ufficio di ${booking.customerName}` : `Apri i dettagli del servizio di ${booking.customerName}`}
+                                          className={`w-full p-2 text-left ${(!booking.noteLocked && (canManageParadiseNotes || booking.noteSharing)) ? "pr-10" : ""}`}
+                                          aria-label={(!booking.noteLocked && (canManageParadiseNotes || booking.noteSharing)) ? `Apri nota ufficio di ${booking.customerName}` : `Apri i dettagli del servizio di ${booking.customerName}`}
                                         >
                                           <span className="flex items-center justify-between gap-2 text-[8px] font-black uppercase tracking-wider text-[#8A5A00]">
                                           <span className="inline-flex items-center gap-1">
@@ -7399,7 +7409,7 @@ export function AppointmentsBrowser({
                                             {paradiseNote}
                                           </span>
                                         </button>
-                                        {canManageParadiseNotes ? (
+                                        {(!booking.noteLocked && (canManageParadiseNotes || booking.noteSharing)) ? (
                                           <button
                                             type="button"
                                             onClick={(event) => {
@@ -7827,6 +7837,7 @@ export function AppointmentsBrowser({
                 <label className="text-[10px] font-black uppercase tracking-[0.14em] text-black/45" htmlFor="quick-appointment-note">Testo della nota</label>
                 <textarea
                   id="quick-appointment-note"
+                  readOnly={quickNoteBooking.noteSharing?.readOnly || submittingComment}
                   autoFocus
                   rows={5}
                   maxLength={1000}
@@ -7835,6 +7846,20 @@ export function AppointmentsBrowser({
                   placeholder="Esempio: 100 g, 2 fasce, preparare colore..."
                   className="mt-2 w-full resize-none rounded-2xl border border-black/10 bg-[#FCFBFC] p-4 text-sm font-semibold leading-6 text-[#172B4D] outline-none transition focus:border-[#D6A535] focus:ring-4 focus:ring-[#F4C95D]/15"
                 />
+                {!quickNoteBooking.noteSharing && <p className="mt-2 text-sm">La nota sarà riservata ad amministrazione e responsabili. Per condividerla usa il profilo autorizzato.</p>}
+                {quickNoteBooking.noteSharing && <fieldset disabled={submittingComment} className="mt-4 rounded-2xl bg-pink-50 p-4 text-sm text-neutral-900">
+                  <legend className="font-bold">Visibilità in salone</legend>
+                  {!quickNoteBooking.noteSharing.version && !savedShares[quickNoteBooking.id] && quickNoteBooking.paradiseNote && <p className="mb-2">Nota precedente. Fino al salvataggio resta visibile come prima.</p>}
+                  <p className="mb-2">{recipients.length ? "Condivisa con le persone selezionate" : "Solo amministrazione e responsabili autorizzati"}</p>
+                  <div className="max-h-40 overflow-auto">
+                    {quickNoteBooking.noteSharing.workers.map(person => <label key={person.id} className="flex min-h-11 items-center gap-3">
+                      <input type="checkbox" className="size-5 accent-pink-700" checked={recipients.includes(person.id)}
+                        onChange={e=>setRecipients(e.target.checked ? [...recipients,person.id] : recipients.filter(id=>id!==person.id))}/>
+                      {person.name}
+                    </label>)}
+                    {!quickNoteBooking.noteSharing.workers.length && <span>Nessun lavoratore collegato all’appuntamento.</span>}
+                  </div>
+                </fieldset>}
                 <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                   <button
                     type="button"

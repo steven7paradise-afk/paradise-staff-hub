@@ -11,7 +11,7 @@ export type AppointmentAgendaRevision = { before: string; after: string };
 type AppointmentAgendaEdit =
   | { kind: "status"; entry: object }
   | { kind: "team"; teammates: object[] }
-  | { kind: "office-note"; text: string };
+  | { kind: "office-note"; text: string; version?: string };
 
 export function visibleAgendaRange(value: unknown): AppointmentAgendaRange | undefined {
   if (!appointmentsRealtimeEnabled() || !value || typeof value !== "object") return undefined;
@@ -38,7 +38,7 @@ async function readRangeRevisions(
         (team.value -> booking.id) -> 'teammates' AS saved_team,
         CASE WHEN jsonb_typeof(bot.value -> booking.id) = 'object'
           THEN (bot.value -> booking.id) - 'updatedAt' - 'source' END AS bot_update,
-        NULLIF(btrim(note.value ->> 'text'), '') AS saved_note
+        NULLIF(btrim(note.value ->> 'text'), '') || COALESCE(note.value ->> 'version','') AS saved_note
       FROM appointment_archive AS booking
       LEFT JOIN settings AS status ON status.key = 'appointment_status_overrides'
       LEFT JOIN settings AS team ON team.key = 'appointment_team_overrides'
@@ -50,7 +50,7 @@ async function readRangeRevisions(
         CASE WHEN id = ${edit?.kind === "team" ? bookingId : null}::text
           THEN ${edit?.kind === "team" ? JSON.stringify(edit.teammates) : null}::jsonb ELSE saved_team END AS next_team,
         CASE WHEN id = ${edit?.kind === "office-note" ? bookingId : null}::text
-          THEN NULLIF(btrim(${edit?.kind === "office-note" ? edit.text : null}::text), '') ELSE saved_note END AS next_note,
+          THEN NULLIF(btrim(${edit?.kind === "office-note" ? edit.text + (edit.version ?? "") : null}::text), '') ELSE saved_note END AS next_note,
         CASE WHEN id = ${edit?.kind === "status" ? bookingId : null}::text
           THEN ${edit?.kind === "status" ? JSON.stringify(edit.entry) : null}::jsonb ELSE saved_status END AS next_status
       FROM bookings
