@@ -17,7 +17,9 @@ import {
   ChevronLeft, Copy, Check, HeartPulse, AlarmClock, Clock3, Umbrella, AlertTriangle
 } from "lucide-react";
 import { Badge, Button, Card, Field, Select } from "@/components/ui";
-import { resolveDrivePhotoUrl } from "@/lib/photo-url";
+import ui from "./team.module.css";
+import { MessageCircle, UserCheck, UserMinus, FileClock, FileText, ChevronRight, ArrowUpRight, LayoutGrid, List, Users, Download, Camera } from "lucide-react";
+import { resolveAuthenticatedPhotoUrl } from "@/lib/photo-url";
 import { cn } from "@/lib/utils";
 import { EmployeeContractDocuments, type EmployeeContractDocument } from "@/components/employee-contract-documents";
 import { calendarDaysBetween, shouldShowContractRenewalPopup } from "@/lib/contract-renewal-reminders";
@@ -350,6 +352,13 @@ export function StaffDirectory({
   const [filterStatus, setFilterStatus] = useState("");
   const [filterRole, setFilterRole] = useState("");
   const [filterManager, setFilterManager] = useState("");
+  const [todayFilter,setTodayFilter] = useState<"PRESENTE" | "ASSENTE" | "">("");
+  const [list, setList] = useState(true);
+  const [previewId, setPreviewId] = useState("");
+  const [mobileProfile, setMobileProfile] = useState(false);
+  const [wide, setWide] = useState(false);
+  const directory = React.useRef<HTMLDivElement>(null);
+  const dialog = React.useRef<HTMLDialogElement>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [archiveMode, setArchiveMode] = useState(false);
   const [expiryMode, setExpiryMode] = useState(false);
@@ -358,6 +367,7 @@ export function StaffDirectory({
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   
   const [isEditing, setIsEditing] = useState(false);
+  const [fileTab,setFileTab] = useState<"Contratti"|"Documenti"|"Cronologia">("Contratti");
   const [showFullForm, setShowFullForm] = useState(false);
   const [editForm, setEditForm] = useState<Employee | null>(null);
   const [pinInput, setPinInput] = useState("");
@@ -384,6 +394,37 @@ export function StaffDirectory({
   const [contractDecisionError, setContractDecisionError] = useState("");
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newEmployeeForm, setNewEmployeeForm] = useState<Partial<Employee> | null>(null);
+  const hireDialog = React.useRef<HTMLDialogElement>(null);
+  const [hireStep,setHireStep] = useState(0);
+  const createOpen = showCreateModal && Boolean(newEmployeeForm);
+  const hireSteps = [
+    ["Persona","Dati personali","Inserisci i dati e i contatti del dipendente. I campi con * sono obbligatori."],
+    ["Ruolo","Ruolo e sede","Indica dove lavorerà e chi sarà il suo responsabile."],
+    ["Contratto","Contratto e amministrazione","Inserisci le date del rapporto e i dati amministrativi disponibili."],
+    ["Accessi","Accesso a My Paradise","Lascia vuoti entrambi i campi per generare il PIN automaticamente."],
+  ];
+  function changeStep(index:number) {
+    setErrorMsg("");
+    setHireStep(index);
+  }
+  function cancelHire() {
+    setShowCreateModal(false);
+    setNewEmployeeForm(null);
+    setErrorMsg("");
+    setPinInput("");
+    setPinConfirmInput("");
+  }
+  useEffect(()=>{
+    const modal = hireDialog.current;
+    if(!createOpen || !modal) return;
+    const previous = document.body.style.overflow;
+    modal.showModal();
+    document.body.style.overflow = "hidden";
+    return ()=>{modal.close();document.body.style.overflow = previous};
+  },[createOpen]);
+  useEffect(()=>{
+    if(createOpen) hireDialog.current?.querySelector("h3")?.focus({preventScroll:true});
+  },[createOpen,hireStep]);
   const [inviteUrl, setInviteUrl] = useState("");
   const [creationMessage, setCreationMessage] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -434,14 +475,16 @@ export function StaffDirectory({
 
   useEffect(() => {
     if (isEditing && selectedEmployee?.id) {
+      let active = true;
       setLoadingStats(true);
       fetch(`/api/employees/${selectedEmployee.id}/stats`)
         .then(res => res.ok ? res.json() : null)
         .then(data => {
-          if (data) setStats(data);
+          if (active) setStats(data);
         })
         .catch(err => console.error("Error loading stats:", err))
-        .finally(() => setLoadingStats(false));
+        .finally(() => { if (active) setLoadingStats(false); });
+      return () => {active=false};
     }
   }, [isEditing, selectedEmployee?.id]);
 
@@ -497,6 +540,10 @@ export function StaffDirectory({
     if (!focusEmployeeId) return;
     const employee = initialStaff.find((item) => item.id === focusEmployeeId);
     if (!employee) return;
+    setStats(null);
+    setEmploymentHistory([]);
+    setFileTab("Contratti");
+    setShowFullForm(false);
     setSelectedEmployee(employee);
     setEditForm({ ...employee });
     setIsEditing(true);
@@ -556,6 +603,7 @@ export function StaffDirectory({
   };
 
   const selectOverview = (mode: "active" | "former" | "expiring") => {
+    setTodayFilter("");
     setSearchQuery("");
     setFilterLocation("");
     setFilterRole("");
@@ -563,19 +611,25 @@ export function StaffDirectory({
     setArchiveMode(mode === "former");
     setExpiryMode(mode === "expiring");
     setMonthlyOverviewMode(null);
-    setFilterStatus(mode === "former" ? "Ex dipendente" : "");
+    setFilterStatus("");
   };
 
-  const selectMonthlyOverview = (mode: MonthlyOverviewMode) => {
-    setSearchQuery("");
-    setFilterLocation("");
-    setFilterRole("");
-    setFilterManager("");
-    setFilterStatus("");
-    setArchiveMode(false);
-    setExpiryMode(false);
-    setMonthlyOverviewMode((current) => current === mode ? null : mode);
-  };
+  const monthDialog = React.useRef<HTMLDialogElement>(null);
+  const monthlySections = [
+    ["ABSENCES", "Assenze", monthlyOverview.absences, Calendar],
+    ["HOLIDAYS", "Ferie", monthlyOverview.holidays, Umbrella],
+    ["SICKNESS", "Malattie", monthlyOverview.sickness, HeartPulse],
+    ["LATE", "Ritardi", monthlyOverview.late, AlarmClock],
+  ] as const;
+  const monthOpen = monthlyOverviewMode !== null;
+  useEffect(() => {
+    const element = monthDialog.current;
+    if (!monthOpen || !element) return;
+    element.showModal();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [monthOpen]);
 
   const dismissContractReminder = (reminder: ContractRenewalReminder) => {
     if (reminder.daysLeft > 0) {
@@ -618,18 +672,8 @@ export function StaffDirectory({
   const filteredStaff = staff.filter((emp) => {
     const archived = isArchivedEmployee(emp);
     if (archiveMode ? !archived : archived) return false;
+    if (todayFilter && emp.attendanceToday?.status !== todayFilter) return false;
     if (expiryMode && !isUpcomingContractExpiry(emp)) return false;
-    const monthlyIds = monthlyOverviewMode === "ABSENCES"
-      ? monthlyOverview.absences
-      : monthlyOverviewMode === "HOLIDAYS"
-        ? monthlyOverview.holidays
-        : monthlyOverviewMode === "SICKNESS"
-          ? monthlyOverview.sickness
-          : monthlyOverviewMode === "LATE"
-            ? monthlyOverview.late
-            : null;
-    if (monthlyIds && !monthlyIds.includes(emp.id)) return false;
-
     const fullName = emp.name.toLowerCase();
     const query = searchQuery.toLowerCase();
     
@@ -644,10 +688,30 @@ export function StaffDirectory({
 
     return matchesSearch && matchesLocation && matchesStatus && matchesRole && matchesManager;
   });
+  const inDirectory = !(selectedEmployee && isEditing && editForm);
+  useEffect(() => {
+    if (!directory.current) return;
+    const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= 900));
+    observer.observe(directory.current);
+    return () => observer.disconnect();
+  }, [inDirectory]);
+  const selectedProfile = filteredStaff.find(person => person.id === previewId);
+  const preview = wide ? selectedProfile ?? filteredStaff[0] : mobileProfile ? selectedProfile : undefined;
+  useEffect(() => {
+    if (!wide && preview && inDirectory && !dialog.current?.open) dialog.current?.showModal();
+  }, [wide, preview, inDirectory]);
+  const currentTeam = staff.filter(person => !isArchivedEmployee(person));
+  const statsToday = [
+    ["active", "Dipendenti", currentTeam.length, Users],
+    ["PRESENTE", "Presenti ora", currentTeam.filter(person=>person.attendanceToday?.status==="PRESENTE").length, UserCheck],
+    ["ASSENTE", "Assenti oggi", currentTeam.filter(person=>person.attendanceToday?.status==="ASSENTE").length, UserMinus],
+    ["expiring", "Scadenze entro 30 gg", currentTeam.filter(isUpcomingContractExpiry).length, FileClock],
+  ] as const;
   const hasActiveDirectoryFilters = Boolean(
-    searchQuery || filterLocation || filterStatus || filterRole || filterManager || expiryMode || monthlyOverviewMode
+    todayFilter || searchQuery || filterLocation || filterStatus || filterRole || filterManager || expiryMode
   );
   const clearDirectoryFilters = () => {
+    setTodayFilter("");
     setSearchQuery("");
     setFilterLocation("");
     setFilterStatus("");
@@ -657,6 +721,10 @@ export function StaffDirectory({
     setMonthlyOverviewMode(null);
   };
   const openEmployeeProfile = (employee: Employee) => {
+    setStats(null);
+    setEmploymentHistory([]);
+    setFileTab("Contratti");
+    setShowFullForm(false);
     setSelectedEmployee(employee);
     setIsEditing(true);
     setEditForm({ ...employee });
@@ -914,15 +982,6 @@ export function StaffDirectory({
     setRenewalDraft({ tipo: "Proroga", startDate: "", endDate: "", note: "", documentId: "" });
   };
 
-  const getStatusTone = (status: string) => {
-    switch (status) {
-      case "Attivo": return "green";
-      case "In prova": return "gold";
-      case "Sospeso": return "pink";
-      default: return "dark";
-    }
-  };
-
   async function handleCreateEmployee(e: React.FormEvent) {
     e.preventDefault();
     if (!newEmployeeForm) return;
@@ -936,7 +995,7 @@ export function StaffDirectory({
       return;
     }
 
-    if (pinInput && pinInput !== pinConfirmInput) {
+    if (pinInput !== pinConfirmInput) {
       setErrorMsg("La conferma PIN non corrisponde.");
       setSubmitting(false);
       return;
@@ -1364,162 +1423,67 @@ export function StaffDirectory({
       }
     };
 
+
+    const dismissEdit = () => {
+      if (selectedEmployee) setEditForm({...selectedEmployee});
+      setShowFullForm(false);
+      setErrorMsg("");
+      setPinInput("");
+      setPinConfirmInput("");
+      setPasswordInput("");
+    };
     return (
-      <div className="staff-profile-editor w-full min-h-screen bg-[linear-gradient(135deg,#fff8fc_0%,#f8f3f6_48%,#fff_100%)] text-[#171717] pb-12 animate-in fade-in duration-200">
-        <style dangerouslySetInnerHTML={{__html: `
-          .staff-directory-editor-open main > header {
-            display: none !important;
-          }
-          .staff-directory-editor-open main > div:first-child {
-            margin-bottom: 0.25rem !important;
-          }
-          .staff-directory-editor-open main {
-            padding-top: 0 !important;
-          }
-          .staff-directory-editor-open .staff-profile-editor {
-            background: transparent !important;
-          }
-        `}} />
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              setIsEditing(false);
-              setSelectedEmployee(null);
-              resetRenewalForm();
-            }}
-            className="group inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-400 hover:text-black transition duration-200"
-          >
-            <ChevronLeft className="size-4 shrink-0 transition-transform group-hover:-translate-x-1" />
-            Torna all'elenco
+      <div className={cn(ui.page,ui.employee)}>
+        <button className={ui.back} onClick={()=>{
+          dismissEdit();
+          setIsEditing(false);
+          setSelectedEmployee(null);
+          resetRenewalForm();
+        }}><ChevronLeft/>Torna all'elenco</button>
+        <div className={ui.employeeHero}>
+          <svg className={ui.silk} viewBox="0 0 1000 185" preserveAspectRatio="none" aria-hidden="true">
+            {Array.from({length:36},(_,i)=><path key={i} d={`M-12 ${200+i} C390 ${-100+i*9} 470 ${325-i*6} 760 ${129-i*4} S970 ${113+i*6} 1050 ${-50+i*3}`} stroke="#ffc7e0" opacity=".28" fill="none" strokeWidth=".8"/>)}
+          </svg>
+          <div className={ui.face}>
+            <Portrait person={editForm}/>
+            <label className={ui.camera} title="Carica foto">
+              {photoUploadingId===editForm.id ? "…" : <Camera/>}
+              <input aria-label="Carica foto" className="sr-only" type="file" accept="image/*" disabled={photoUploadingId===editForm.id}
+                onChange={e=>{void handleStaffPhotoUpload(editForm.id,e.currentTarget.files?.[0]);e.currentTarget.value=""}}/>
+            </label>
+          </div>
+          <div className={ui.bio}>
+            <div><h1>{editForm.name}</h1><span data-active={editForm.active}>{editForm.active?"Attivo":"Disattivato"}</span></div>
+            <p>{editForm.mansione || "Mansione non specificata"}</p>
+            <div>
+              {editForm.email && <a href={`mailto:${editForm.email}`}><Mail/>{editForm.email}</a>}
+              {editForm.whatsappPhone && <a href={`tel:${editForm.whatsappPhone}`}><Phone/>{editForm.whatsappPhone}</a>}
+            </div>
+          </div>
+          <button type="button" className={ui.primary} aria-expanded={showFullForm} onClick={()=>showFullForm ? dismissEdit() : setShowFullForm(true)}>
+            {showFullForm ? <><X/>Chiudi modifica</> : <><Pencil/>Modifica dipendente</>}
           </button>
         </div>
-
-        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 mt-3 w-full min-w-0 overflow-hidden">
-          <div className="grid min-w-0 w-full gap-5 rounded-[24px] border border-[#F4E3EA] bg-white p-4 shadow-[0_14px_40px_rgba(104,62,79,0.07)] sm:p-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.75fr)_auto] lg:items-center">
-            <div className="flex min-w-0 flex-col items-center gap-4 text-center sm:flex-row sm:items-start sm:text-left">
-              <div className="relative size-20 sm:size-24 rounded-[22px] overflow-hidden border-2 border-[#e6dcd4] bg-neutral-100 flex items-center justify-center text-2xl font-black text-neutral-800 shadow-md group shrink-0">
-                {editForm.photoUrl ? (
-                  <img src={resolveDrivePhotoUrl(editForm.photoUrl)} alt={editForm.name} className="size-full object-cover" />
-                ) : (
-                  editForm.name.slice(0, 2).toUpperCase()
-                )}
-                <label className="absolute inset-0 bg-black/45 flex items-center justify-center text-white text-[9px] font-black uppercase tracking-wider opacity-0 group-hover:opacity-100 transition duration-200 cursor-pointer text-center px-1">
-                  <span>{photoUploadingId === editForm.id ? "Carico..." : "Carica foto"}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    disabled={photoUploadingId === editForm.id}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) void handleStaffPhotoUpload(editForm.id, file);
-                    }}
-                  />
-                </label>
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                  <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-neutral-900 break-words">{editForm.name}</h1>
-                  <span className={cn(
-                    "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shadow-2xs",
-                    editForm.active ? "bg-emerald-50 text-emerald-800 border border-emerald-200" : "bg-red-50 text-red-800 border border-red-200"
-                  )}>
-                    <span className={cn("size-1.5 rounded-full", editForm.active ? "bg-emerald-500 animate-pulse" : "bg-red-500")} />
-                    {editForm.active ? "Attivo" : "Disattivato"}
-                  </span>
-                </div>
-
-                <p className="mt-0.5 text-sm font-semibold capitalize text-neutral-500">{editForm.mansione || "Nessuna mansione specificata"}</p>
-
-                <div className="mt-3 grid gap-2 text-left text-xs font-semibold text-neutral-600 sm:grid-cols-2">
-                  {editForm.email && (
-                    <span className="flex min-w-0 items-center gap-2 rounded-xl bg-neutral-50 px-3 py-2">
-                      <Mail className="size-3.5 shrink-0 text-neutral-400" />
-                      <span className="truncate">{editForm.email}</span>
-                    </span>
-                  )}
-                  {editForm.whatsappPhone && (
-                    <span className="flex items-center gap-2 rounded-xl bg-neutral-50 px-3 py-2">
-                      <Phone className="size-3.5 shrink-0 text-neutral-400" />
-                      {editForm.whatsappPhone}
-                    </span>
-                  )}
-                </div>
-              </div>
+        <dl className={ui.jobFacts}>
+          <div><dt><MapPin/>Sede</dt><dd>{editForm.location}</dd></div>
+          <div><dt><Calendar/>Data di assunzione</dt><dd>{profileDate(editForm.contractStart)}</dd></div>
+          <div><dt><Briefcase/>Contratto</dt><dd>{editForm.contractType || "Non specificato"}</dd></div>
+        </dl>
+        <div className={ui.metrics} aria-busy={loadingStats}>
+          {([
+            ["Lavori completati", stats?.jobs, "", CheckCircle],
+            ["Ore lavorate", stats?.hours, " h", Clock3],
+            ["Turni effettuati", stats?.shifts, "", Calendar],
+            ["Malattia · anno", editForm.sicknessStats && {count:editForm.sicknessStats.totalDays,growth:null}, " gg", HeartPulse],
+          ] as const).map(([label,metric,unit,Icon])=>(
+            <div key={label}>
+              <span><Icon/>{label}</span>
+              <strong>{metric ? metric.count.toLocaleString("it-IT")+unit : loadingStats ? "…" : "—"}</strong>
+              {metric && metric.growth!==null && metric.growth!==0 && <small data-up={metric.growth>0} title="Rispetto al mese precedente">{metric.growth>0?"+":""}{metric.growth}%</small>}
             </div>
-
-            <div className="grid gap-2 rounded-[18px] border border-[#F4E3EA] bg-[#FCFAFB] p-3 text-xs">
-              <div className="flex items-start gap-3 rounded-xl bg-white px-3 py-2.5">
-                <Calendar className="mt-0.5 size-4 shrink-0 text-[#D96B94]" />
-                <div>
-                  <p className="text-[9px] font-black uppercase tracking-wider text-neutral-400">Data di assunzione</p>
-                  <p className="mt-0.5 font-extrabold text-neutral-800">{editForm.contractStart ? formatContractDate(editForm.contractStart) : "Non impostata"}</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-xl bg-white px-3 py-2.5">
-                <MapPin className="mt-0.5 size-4 shrink-0 text-[#D96B94]" />
-                <div>
-                  <p className="text-[9px] font-black uppercase tracking-wider text-neutral-400">Sede / salone</p>
-                  <p className="mt-0.5 font-extrabold text-neutral-800">{editForm.location}</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-xl bg-white px-3 py-2.5">
-                <Briefcase className="mt-0.5 size-4 shrink-0 text-[#D96B94]" />
-                <div>
-                  <p className="text-[9px] font-black uppercase tracking-wider text-neutral-400">Tipologia contratto</p>
-                  <p className="mt-0.5 font-extrabold text-neutral-800">{editForm.contractType || "Non specificata"}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex shrink-0 justify-center lg:justify-end">
-              <button
-                type="button"
-                onClick={() => setShowFullForm(!showFullForm)}
-                className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#D96B94] px-5 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#C85982] active:scale-95"
-              >
-                <SlidersHorizontal className="size-3.5" />
-                {showFullForm ? "Chiudi modifica" : "Modifica dipendente"}
-              </button>
-            </div>
-          </div>
+          ))}
         </div>
-
-        {/* STATS KEY INDICATORS BANNER */}
-        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 mt-4 w-full min-w-0 overflow-hidden">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full">
-            {[
-              { title: "Lavori completati", count: stats?.jobs.count ?? 0, growth: stats?.jobs.growth ?? 0, unit: "" },
-              { title: "Ore lavorate", count: stats?.hours.count ?? 0, growth: stats?.hours.growth ?? 0, unit: "h" },
-              { title: "Turni effettuati", count: stats?.shifts.count ?? 0, growth: stats?.shifts.growth ?? 0, unit: "" },
-              { title: "Malattie Anno", count: editForm.sicknessStats?.totalDays ?? 0, growth: 0, unit: " gg" },
-            ].map((card, idx) => (
-              <div key={idx} className="bg-white border border-[#F4E3EA] p-3 rounded-[22px] shadow-2xs flex flex-col justify-between min-h-[85px] min-w-0">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-400 leading-tight truncate">{card.title}</p>
-                {loadingStats ? (
-                  <div className="h-5 w-12 bg-neutral-200 animate-pulse rounded-md mt-2" />
-                ) : (
-                  <div className="flex flex-wrap items-baseline justify-between gap-1 mt-1.5 min-w-0">
-                    <span className="text-lg sm:text-xl font-extrabold tracking-tight text-[#1F1F1F] truncate">{card.count.toLocaleString("it-IT")}{card.unit}</span>
-                    {idx < 3 && (
-                      <span className={cn(
-                        "text-[9px] font-extrabold rounded-full px-1.5 py-0.5 shrink-0",
-                        card.growth >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
-                      )}>
-                        {card.growth >= 0 ? `+${card.growth}%` : `${card.growth}%`}
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 mt-4 w-full min-w-0 overflow-hidden">
-          <form onSubmit={handleSaveEmployee} className="space-y-4">
+        <p className={ui.period}>{!stats && !loadingStats ? "Statistiche mensili non disponibili" : monthlyOverview.monthLabel+" · Variazione rispetto al mese precedente"}</p>
             {successMsg && (
               <div className="p-4 text-sm font-semibold text-emerald-800 bg-emerald-50 rounded-2xl border border-emerald-200 animate-in fade-in" role="status">
                 {successMsg}
@@ -1531,14 +1495,14 @@ export function StaffDirectory({
               </div>
             )}
 
-            {/* FULL EDITING FORM - TOGGLEABLE */}
-            {showFullForm && (
+        {showFullForm ? (
+          <form onSubmit={handleSaveEmployee} className={ui.editArea}>
               <div className="space-y-6 animate-in fade-in duration-200">
                 <div className="rounded-2xl border border-[#F3B5D4] bg-[#FFF8FC] p-4 text-xs font-bold text-[#B83D7F] flex items-center justify-between">
                   <span>Modifica completa dati dipendente attiva</span>
                   <button
                     type="button"
-                    onClick={() => setShowFullForm(false)}
+                    onClick={dismissEdit}
                     className="text-[10px] uppercase tracking-wider underline hover:text-black"
                   >
                     Chiudi modifica
@@ -1899,10 +1863,7 @@ export function StaffDirectory({
                 <div className="flex items-center justify-between pt-6 border-t border-black/5">
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowFullForm(false);
-                      setErrorMsg("");
-                    }}
+                    onClick={dismissEdit}
                     className="rounded-2xl bg-[#F8EEF3] px-7 py-3 text-sm font-bold text-black/70 transition hover:bg-[#F2E0EA] active:scale-95"
                   >
                     Annulla
@@ -1916,32 +1877,19 @@ export function StaffDirectory({
                   </button>
                 </div>
               </div>
-            )}
 
-            {/* STORICO CONTRATTI E RINNOVI (SEMPRE VISIBILE) */}
-            <div className="bg-white rounded-[22px] border border-[#F4E3EA] p-4 sm:p-5 shadow-[0_10px_30px_rgba(104,62,79,0.05)]">
-              <div className="flex flex-col gap-3 border-b border-black/5 pb-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="grid size-9 place-items-center rounded-full bg-[#FCE5F3] text-[#D96B94]">
-                    <ClipboardList className="size-4" />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#1F1F1F]">Contratti, rinnovi e documenti fiscali</h2>
-                    <p className="mt-1 text-[10px] font-bold text-[#B83D7F]">{editForm.contractType || "Tipologia contratto non specificata"}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={openRenewalForm}
-                  className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full bg-[#FCE5F3] px-4 text-xs font-bold text-[#B83D7F] transition hover:bg-[#F9D4E8] active:scale-[0.98]"
-                >
-                  <Plus className="size-4" />
-                  Aggiungi proroga / rinnovo
-                </button>
-              </div>
-
-              <div className="grid gap-4">
-
+          </form>
+        ) : <>
+          <div className={ui.fileTabs}>
+            {([["Contratti",Briefcase],["Documenti",FileText],["Cronologia",Clock3]] as const).map(([label,Icon])=>(
+              <button key={label} aria-pressed={fileTab===label} onClick={()=>setFileTab(label)}><Icon/>{label}</button>
+            ))}
+          </div>
+          <section hidden={fileTab!=="Contratti"}>
+            <div className={ui.fileTitle}>
+              <h2>Contratti e rinnovi</h2>
+              <button type="button" className={ui.primary} onClick={openRenewalForm}><Plus/>Aggiungi proroga o rinnovo</button>
+            </div>
               {showRenewalForm && (
                 <div className="mt-4 rounded-[20px] border border-[#F3B5D4] bg-[#FFF8FC] p-4 shadow-sm">
                   <p className="mb-3 text-xs font-extrabold text-[#B83D7F]">
@@ -2027,93 +1975,30 @@ export function StaffDirectory({
                 </div>
               )}
 
-              <div className="contract-history mt-4">
-                <table className="min-w-full divide-y divide-black/5 text-left text-xs">
-                  <thead>
-                    <tr className="text-[9px] font-black uppercase tracking-wider text-neutral-400">
-                      <th className="py-2.5">Tipo</th>
-                      <th className="py-2.5">Data Inizio</th>
-                      <th className="py-2.5">Data Fine</th>
-                      <th className="py-2.5">Stato</th>
-                      <th className="py-2.5">Rinnovato il</th>
-                      <th className="py-2.5">Scadenza tra</th>
-                      <th className="py-2.5">Note</th>
-                      <th className="py-2.5">Documento</th>
-                      <th className="py-2.5 text-right">Azioni</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/5 font-semibold text-neutral-700">
-                    {contracts.length > 0 ? (
-                      contracts.map((c, idx) => (
-                        <tr key={idx} className="hover:bg-neutral-50/50 transition">
-                          <td data-label="Tipo" className="py-3 font-extrabold text-neutral-900">{c.tipo}</td>
-                          <td data-label="Data inizio" className="py-3">{c.inizio}</td>
-                          <td data-label="Data fine" className="py-3">{c.fine}</td>
-                          <td data-label="Stato" className="py-3">
-                            <span className={cn(
-                              "px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wide",
-                              c.stato === "Attivo" && "bg-emerald-50 text-emerald-700 border border-emerald-100",
-                              c.stato === "Completato" && "bg-neutral-100 text-neutral-600",
-                              c.stato === "Pianificato" && "bg-blue-50 text-blue-700 border border-blue-100",
-                              c.stato === "Registrata" && "bg-pink-100 text-pink-800 border border-pink-200"
-                            )}>
-                              {c.stato}
-                            </span>
-                          </td>
-                          <td data-label="Rinnovato il" className="py-3 text-neutral-500">{c.rinnovatoIl}</td>
-                          <td data-label="Scadenza" className="py-3 text-[#D96B94] font-bold">{c.scadenza}</td>
-                          <td data-label="Note" className="py-3 text-neutral-400 text-[11px] font-normal italic">{c.note}</td>
-                          <td data-label="Documento" className="py-3">
-                            {c.documentUrl ? (
-                              <a
-                                href={c.documentUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 rounded-xl border border-pink-200 bg-pink-50 px-2.5 py-1.5 text-[10px] font-extrabold text-pink-700 transition hover:bg-pink-100"
-                                title={c.documentTitle || "Apri documento collegato"}
-                              >
-                                <ExternalLink className="size-3" /> Apri PDF
-                              </a>
-                            ) : <span className="text-neutral-300">—</span>}
-                          </td>
-                          <td data-label="Azioni" className="py-3 text-right">
-                            {c.historyIndex !== undefined ? (
-                              <div className="flex justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => openRenewalEditForm(c.historyIndex!)}
-                                  className="inline-flex size-8 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-700 transition hover:bg-blue-100 active:scale-95"
-                                  title="Modifica proroga o rinnovo"
-                                >
-                                  <Pencil className="size-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => deleteContractRenewal(c.historyIndex!)}
-                                  className="inline-flex size-8 items-center justify-center rounded-xl border border-rose-100 bg-rose-50 text-rose-600 transition hover:bg-rose-100 active:scale-95"
-                                  title="Elimina rinnovo"
-                                >
-                                  <Trash2 className="size-3.5" />
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-neutral-300">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={9} className="py-6 text-center text-neutral-400 italic">
-                          Nessuna data di contratto configurata per questo dipendente.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-              </div>
-
+            <div className={ui.contracts}>
+              {!contracts.length && <p>Nessuna data di contratto registrata.</p>}
+              {contracts.map((c,index)=>(
+                <article key={index}>
+                  <div className={ui.contractType}><ClipboardList/><div><h3>{c.tipo}</h3>
+                    <span data-current={c.stato==="Attivo"}>{c.stato}</span></div>
+                  </div>
+                  <div><small>Inizio</small>{c.inizio}</div>
+                  <div><small>Fine</small>{c.fine}</div>
+                  <div className={ui.contractNotes}>
+                    {c.rinnovatoIl!=="—" && <span>Rinnovato il {c.rinnovatoIl}</span>}
+                    {c.scadenza!=="—" && <span>{c.scadenza}</span>}
+                    {c.note && <span>{c.note}</span>}
+                    {c.documentUrl && <a href={c.documentUrl} target="_blank" rel="noopener noreferrer"><ExternalLink/>{c.documentTitle || "Apri PDF"}</a>}
+                  </div>
+                  {c.historyIndex!==undefined && <div className={ui.rowActions}>
+                    <button type="button" aria-label="Modifica proroga o rinnovo" onClick={()=>openRenewalEditForm(c.historyIndex!)}><Pencil/></button>
+                    <button type="button" aria-label="Elimina rinnovo" onClick={()=>deleteContractRenewal(c.historyIndex!)}><Trash2/></button>
+                  </div>}
+                </article>
+              ))}
+            </div>
+          </section>
+          <section hidden={fileTab!=="Documenti"} className={ui.documents}>
               <EmployeeContractDocuments
                 embedded
                 employeeId={editForm.id}
@@ -2137,19 +2022,11 @@ export function StaffDirectory({
                     : employee));
                 }}
               />
-            </div>
 
-            <div className="rounded-[22px] border border-[#F4E3EA] bg-white p-4 sm:p-5 shadow-[0_10px_30px_rgba(104,62,79,0.05)]">
-              <div className="flex flex-col gap-3 border-b border-black/5 pb-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="grid size-9 place-items-center rounded-full bg-[#FCE5F3] text-[#D96B94]">
-                    <ListCheck className="size-4" />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#1F1F1F]">Storico lavorativo</h2>
-                    <p className="mt-1 text-[10px] font-semibold text-neutral-400">Contratti, richieste, giustificazioni e confronto turni/timbrature</p>
-                  </div>
-                </div>
+          </section>
+          <section hidden={fileTab!=="Cronologia"}>
+            <div className={ui.fileTitle}>
+              <h2>Storico lavorativo</h2>
                 <div className="flex flex-wrap items-center gap-2">
                   {employmentHistoryExpanded ? (
                     <Select
@@ -2181,47 +2058,21 @@ export function StaffDirectory({
                     {employmentHistoryExpanded ? "Mostra meno" : "Vedi tutto"}
                   </Button>
                 </div>
-              </div>
 
-              <div className="mt-4 overflow-x-auto">
-                <table className="min-w-[820px] w-full divide-y divide-black/5 text-left text-xs">
-                  <thead>
-                    <tr className="text-[9px] font-black uppercase tracking-wider text-neutral-400">
-                      <th className="py-2.5 pr-4">Data</th>
-                      <th className="py-2.5 pr-4">Ora</th>
-                      <th className="py-2.5 pr-4">Tipo</th>
-                      <th className="py-2.5 pr-4">Stato</th>
-                      <th className="py-2.5">Note</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/5 font-semibold text-neutral-700">
-                    {loadingEmploymentHistory ? (
-                      <tr><td colSpan={5} className="py-8 text-center text-neutral-400">Caricamento storico...</td></tr>
-                    ) : visibleEmploymentHistory.length === 0 ? (
-                      <tr><td colSpan={5} className="py-8 text-center text-neutral-400">Nessun evento lavorativo registrato.</td></tr>
-                    ) : visibleEmploymentHistory.map((event) => {
-                      const occurredAt = new Date(event.occurredAt);
-                      return (
-                        <tr key={event.id} className="align-top transition hover:bg-neutral-50/60">
-                          <td className="whitespace-nowrap py-3 pr-4 font-extrabold text-neutral-900">{new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Rome" }).format(occurredAt)}</td>
-                          <td className="whitespace-nowrap py-3 pr-4">{event.timeKnown === false ? "—" : new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }).format(occurredAt)}</td>
-                          <td className="py-3 pr-4 font-extrabold text-neutral-900">{event.type}</td>
-                          <td className="py-3 pr-4">
-                            <span className={cn("inline-flex rounded-full border px-2.5 py-1 text-[9px] font-black uppercase tracking-wide", employmentHistoryBadgeClass(event))}>
-                              {event.status}
-                            </span>
-                          </td>
-                          <td className="max-w-xl py-3 font-normal leading-5 text-neutral-500">{event.note || "—"}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
             </div>
-
-          </form>
-        </div>
+            {loadingEmploymentHistory ? <p>Caricamento storico…</p> :
+              !visibleEmploymentHistory.length ? <p>Nessun evento lavorativo registrato.</p> :
+              <ol className={ui.events}>
+                {visibleEmploymentHistory.map(event=>(
+                  <li key={event.id}>
+                    <time>{profileDate(event.occurredAt)} {event.timeKnown!==false && new Date(event.occurredAt).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Rome"})}</time>
+                    <div><strong>{event.type}</strong><p>{event.note}</p></div>
+                    <span className={employmentHistoryBadgeClass(event)}>{event.status}</span>
+                  </li>
+                ))}
+              </ol>}
+          </section>
+        </>}
       </div>
     );
   };
@@ -2229,6 +2080,27 @@ export function StaffDirectory({
   if (selectedEmployee && isEditing && editForm) {
     return renderFullscreenEditor();
   }
+
+  const profile = preview && (
+        <div key={preview.id} className={ui.profile}>
+          <div className={ui.cover} style={{backgroundPosition: `${(preview.name.charCodeAt(0)%5)*25}% center`}}>
+            <svg viewBox="0 0 360 128" preserveAspectRatio="none" aria-hidden="true">
+              {Array.from({length:31},(_,i)=><path key={i} d={`M-12 ${58+i*3} C120 ${-60+i*6} 205 ${220-i*6} 380 ${14+i*2}`} stroke="white" opacity=".34" fill="none" strokeWidth=".65"/>)}
+            </svg>
+          </div>
+          <div className={ui.face}><Portrait person={preview}/>
+            {isAuthorizedToEdit && <label title="Cambia foto" className={ui.camera}>{photoUploadingId===preview.id ? "…" : <Camera/>}
+              <input aria-label="Cambia foto" type="file" accept="image/*,.heic,.heif" className="sr-only" disabled={photoUploadingId===preview.id}
+                onChange={e=>{void handleStaffPhotoUpload(preview.id,e.currentTarget.files?.[0]);e.currentTarget.value=""}}/>
+            </label>}
+          </div>
+          <h2 id="team-name">{preview.name}</h2>
+          <p>{preview.mansione || "Collaboratore"} · {preview.employeeStatus}</p>
+          <TeamDetails person={preview} admin={isAuthorizedToEdit}
+            edit={(modify=false)=>{setMobileProfile(false);openEmployeeProfile(preview);setShowFullForm(modify)}}/>
+          {errorMsg && <p role="alert">{errorMsg}</p>}
+        </div>
+  );
 
   return (
     <div className="w-full space-y-6">
@@ -2318,23 +2190,17 @@ export function StaffDirectory({
         </div>
       ) : null}
 
-      <section className="overflow-hidden rounded-[24px] border border-[#eadde4] bg-white shadow-[0_12px_35px_rgba(104,62,79,0.06)] dark:border-white/10 dark:bg-neutral-900">
-        <div className="flex flex-col gap-4 p-4 sm:p-5 xl:flex-row xl:items-center">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
-            <Field
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Cerca per nome, email o mansione"
-              aria-label="Cerca nel personale"
-              className="min-h-12 rounded-2xl border-neutral-200 bg-[#fcfafb] pl-11 pr-4 text-sm shadow-none focus:bg-white dark:border-white/10 dark:bg-neutral-950"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap xl:justify-end">
-            {isAuthorizedToEdit ? (
-              <Button
-                onClick={() => {
+      <div ref={directory} className={ui.page}>
+        <div className={ui.top}>
+          <h1>Il team</h1>
+          <div className={ui.actions}>
+            {canManageContractRenewals && <Link href="/staff/riepilogo"><Calendar/>Presenze</Link>}
+            <button onClick={printStaffListPdf} aria-label="Stampa elenco" title="Stampa elenco"><Printer/></button>
+            {isAuthorizedToEdit && <>
+              <button onClick={() => exportWorkforceExcel(staff)} aria-label="Esporta personale attivo in Excel" title="Excel forza lavoro"><Download/></button>
+              <button className={ui.primary} onClick={() => {
+                  setHireStep(0);
+                  setCustomMansioneCreate(false);
                   setShowCreateModal(true);
                   setNewEmployeeForm({
                     name: "",
@@ -2361,186 +2227,83 @@ export function StaffDirectory({
                   setPinInput("");
                   setPinConfirmInput("");
                   setPasswordInput("");
-                }}
-                className="col-span-2 min-h-11 rounded-2xl bg-[#171717] px-5 text-white shadow-sm transition hover:bg-[#343434] sm:col-span-1"
-              >
-                <Plus className="size-4" /> Nuovo dipendente
-              </Button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setShowFilters((current) => !current)}
-              aria-expanded={showFilters}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-[#eadde4] bg-white px-4 text-xs font-bold text-neutral-700 transition hover:border-[#d96b94] hover:text-[#a73568] lg:hidden dark:border-white/10 dark:bg-neutral-900 dark:text-white"
-            >
-              <SlidersHorizontal className="size-4" /> Filtri
-            </button>
-            {canManageContractRenewals ? <Link href="/staff/riepilogo" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-[#eadde4] bg-white px-4 text-xs font-bold text-neutral-700 hover:text-[#a73568] dark:border-white/10 dark:bg-neutral-900 dark:text-white"><ClipboardList className="size-4" /> Riepilogo presenze</Link> : null}
-            <Button
-              type="button"
-              variant={archiveMode ? "dark" : "soft"}
-              onClick={() => {
-                setArchiveMode((current) => !current);
-                setExpiryMode(false);
-                setMonthlyOverviewMode(null);
-                setFilterStatus("");
-              }}
-              className={cn(
-                "min-h-11 rounded-2xl px-4 text-xs",
-                archiveMode ? "bg-neutral-900 text-white hover:bg-neutral-800" : "border border-[#eadde4] bg-white text-neutral-700"
-              )}
-            >
-              <Archive className="size-4" /> Archivio {archivedCount > 0 ? `(${archivedCount})` : ""}
-            </Button>
-            <Button
-              type="button"
-              variant="soft"
-              onClick={printStaffListPdf}
-              className="min-h-11 rounded-2xl border border-[#eadde4] bg-white px-4 text-xs text-neutral-700"
-            >
-              <Printer className="size-4" /> Stampa
-            </Button>
-            {isAuthorizedToEdit && (
-              <Button type="button" variant="soft" className="min-h-11 rounded-2xl px-4 text-xs"
-                onClick={() => exportWorkforceExcel(staff)} title="Scarica i dati di tutto il personale attivo">
-                Excel forza lavoro
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className={cn(
-          "border-t border-[#f1e7ec] bg-[#fcfafb] px-4 py-4 sm:px-5",
-          showFilters ? "block" : "hidden lg:block",
-        )}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Select value={filterLocation} onChange={(event) => setFilterLocation(event.target.value)} className="min-h-10 bg-white text-xs">
-              <option value="">Tutti i saloni</option>
-              {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
-            </Select>
-            <Select value={filterRole} onChange={(event) => setFilterRole(event.target.value)} className="min-h-10 bg-white text-xs">
-              <option value="">Tutti i ruoli</option>
-              {ROLE_OPTIONS.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
-            </Select>
-            <Select value={filterStatus} onChange={(event) => setFilterStatus(event.target.value)} className="min-h-10 bg-white text-xs">
-              <option value="">Tutti gli stati</option>
-              {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
-            </Select>
-            <Select value={filterManager} onChange={(event) => setFilterManager(event.target.value)} className="min-h-10 bg-white text-xs">
-              <option value="">Tutti i responsabili</option>
-              {managers.map((manager) => <option key={manager.id} value={manager.id}>{manager.name}</option>)}
-            </Select>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-neutral-500">
-              <strong className="text-neutral-900 dark:text-white">{filteredStaff.length}</strong> {filteredStaff.length === 1 ? "persona trovata" : "persone trovate"}
-            </p>
-            {hasActiveDirectoryFilters ? (
-              <button type="button" onClick={clearDirectoryFilters} className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-[#a73568] transition hover:bg-[#f8e8f0]">
-                <X className="size-3.5" /> Azzera filtri
+                }}>
+                <Plus/>Nuovo dipendente
               </button>
-            ) : null}
+            </>}
           </div>
         </div>
-      </section>
-
-      <section aria-label={`Riepilogo presenze di ${monthlyOverview.monthLabel}`} className="grid grid-cols-2 overflow-hidden rounded-[22px] border border-[#eadde4] bg-white shadow-sm lg:grid-cols-4 dark:border-white/10 dark:bg-neutral-900">
-        <button type="button" onClick={() => selectMonthlyOverview("ABSENCES")} aria-pressed={monthlyOverviewMode === "ABSENCES"} className={cn("group flex min-h-24 items-center justify-between border-b border-r border-[#f1e7ec] p-4 text-left transition hover:bg-orange-50/50 lg:border-b-0", monthlyOverviewMode === "ABSENCES" && "bg-orange-50")}>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-orange-500">Assenze</p>
-            <p className="mt-1 text-2xl font-black text-neutral-900">{monthlyOverview.absences.length}</p>
-            <p className="mt-0.5 hidden text-[11px] font-semibold text-neutral-500 sm:block">Persone assenti · {monthlyOverview.monthLabel}</p>
-          </div>
-          <span className="grid size-11 place-items-center rounded-2xl bg-orange-50 text-orange-700"><AlarmClock className="size-5" /></span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => selectMonthlyOverview("HOLIDAYS")}
-          className={cn(
-            "group flex min-h-24 items-center justify-between border-b border-[#f1e7ec] p-4 text-left transition hover:bg-amber-50/50 lg:border-b-0 lg:border-r",
-            monthlyOverviewMode === "HOLIDAYS" && "bg-amber-50",
-          )}
-          aria-pressed={monthlyOverviewMode === "HOLIDAYS"}
-        >
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-amber-600">Ferie</p>
-            <p className="mt-1 text-2xl font-black text-neutral-900">{monthlyOverview.holidays.length}</p>
-            <p className="mt-0.5 hidden text-[11px] font-semibold text-neutral-500 sm:block">Persone in ferie · {monthlyOverview.monthLabel}</p>
-          </div>
-          <span className="grid size-11 place-items-center rounded-2xl bg-amber-50 text-amber-700"><Umbrella className="size-5" /></span>
-        </button>
-
-        <button type="button" onClick={() => selectMonthlyOverview("SICKNESS")} aria-pressed={monthlyOverviewMode === "SICKNESS"} className={cn("group flex min-h-24 items-center justify-between border-r border-[#f1e7ec] p-4 text-left transition hover:bg-violet-50/50", monthlyOverviewMode === "SICKNESS" && "bg-violet-50")}>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-violet-500">Malattie</p>
-            <p className="mt-1 text-2xl font-black text-neutral-900">{monthlyOverview.sickness.length}</p>
-            <p className="mt-0.5 hidden text-[11px] font-semibold text-neutral-500 sm:block">Persone in malattia · {monthlyOverview.monthLabel}</p>
-          </div>
-          <span className="grid size-11 place-items-center rounded-2xl bg-violet-50 text-violet-700"><HeartPulse className="size-5" /></span>
-        </button>
-
-        <button type="button" onClick={() => selectMonthlyOverview("LATE")} aria-pressed={monthlyOverviewMode === "LATE"} className={cn("group flex min-h-24 items-center justify-between p-4 text-left transition hover:bg-rose-50/50", monthlyOverviewMode === "LATE" && "bg-rose-50")}>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-rose-500">Ritardi</p>
-            <p className="mt-1 text-2xl font-black text-neutral-900">{monthlyOverview.late.length}</p>
-            <p className="mt-0.5 hidden text-[11px] font-semibold text-neutral-500 sm:block">Entrate e rientri · {monthlyOverview.monthLabel}</p>
-          </div>
-          <span className="grid size-11 place-items-center rounded-2xl bg-rose-50 text-rose-700"><Clock3 className="size-5" /></span>
-        </button>
-
-      </section>
-
-      {monthlyOverviewMode ? (
-        <section className="overflow-hidden rounded-[24px] border border-[#F4E3EA] bg-white shadow-[0_10px_30px_rgba(104,62,79,0.05)]">
-          <div className="flex flex-col gap-3 border-b border-black/5 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#D96B94]">Dettaglio mensile</p>
-              <h2 className="mt-1 text-lg font-black text-neutral-900">
-                {monthlyOverviewMode === "ABSENCES" ? "Assenze" : monthlyOverviewMode === "HOLIDAYS" ? "Ferie" : monthlyOverviewMode === "SICKNESS" ? "Malattie" : "Ritardi"} · {monthlyOverview.monthLabel}
-              </h2>
-            </div>
-            <button type="button" onClick={() => setMonthlyOverviewMode(null)} className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full border border-[#F3B5D4] bg-white px-4 text-xs font-extrabold text-[#B83D7F]">
-              <X className="size-4" /> Chiudi dettaglio
+        <div className={ui.pulse} aria-label="Situazione di oggi">
+          <svg className={ui.waves} viewBox="0 0 1100 126" preserveAspectRatio="none" aria-hidden="true">
+            {Array.from({length:34},(_,i)=><path key={i} d={`M-12 ${110+i} C250 ${-60+i*7} 320 ${252-i*3} 590 ${84+i*4} S910 ${184-i*5} 1120 ${-26+i*4}`} stroke="#ffd0e7" opacity=".21" fill="none" strokeWidth=".7"/>)}
+          </svg>
+          {statsToday.map(([mode,title,value,Icon]) => (
+            <button key={mode} aria-pressed={mode==="expiring" ? expiryMode : mode==="active" ? !archiveMode && !expiryMode && !todayFilter : todayFilter===mode}
+              onClick={()=>{
+                selectOverview(mode==="expiring" && !expiryMode ? "expiring" : "active");
+                if(mode==="PRESENTE" || mode==="ASSENTE") setTodayFilter(todayFilter===mode ? "" : mode);
+              }}>
+              <Icon/><span>{title}</span><strong>{value}</strong>
             </button>
-          </div>
-          <div className="overflow-x-auto px-5 pb-5">
-            <table className="mt-2 min-w-[880px] w-full divide-y divide-black/5 text-left text-xs">
-              <thead>
-                <tr className="text-[9px] font-black uppercase tracking-wider text-neutral-400">
-                  <th className="py-3 pr-4">Persona</th>
-                  <th className="py-3 pr-4">Giorno</th>
-                  <th className="py-3 pr-4">Ora / turno</th>
-                  <th className="py-3 pr-4">Evento</th>
-                  <th className="py-3 pr-4">Stato</th>
-                  <th className="py-3">Dettagli</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-black/5 text-neutral-700">
-                {visibleMonthlyRecords.length ? visibleMonthlyRecords.map((record) => (
-                  <tr key={record.id} className="align-top hover:bg-neutral-50/60">
-                    <td className="py-3 pr-4 font-extrabold text-neutral-900">{record.personName}</td>
-                    <td className="whitespace-nowrap py-3 pr-4 font-semibold">{record.dateLabel}</td>
-                    <td className="whitespace-nowrap py-3 pr-4 font-semibold">{record.timeLabel}</td>
-                    <td className="py-3 pr-4 font-bold">{record.eventLabel}</td>
-                    <td className="py-3 pr-4">
-                      <span className={cn(
-                        "inline-flex rounded-full border px-2.5 py-1 text-[9px] font-black uppercase tracking-wide",
-                        record.status === "GIUSTIFICATA" && "border-emerald-200 bg-emerald-50 text-emerald-700",
-                        record.status === "NON GIUSTIFICATA" && "border-red-200 bg-red-50 text-red-700",
-                        record.status === "IN ATTESA" && "border-amber-200 bg-amber-50 text-amber-800",
-                      )}>{record.status}</span>
-                    </td>
-                    <td className="max-w-md py-3 text-neutral-500">{record.note}</td>
-                  </tr>
-                )) : (
-                  <tr><td colSpan={6} className="py-8 text-center font-semibold text-neutral-400">Nessun evento registrato nel mese.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ) : null}
+          ))}
+        </div>
+        <div className={ui.summary}>
+          <h2><Calendar/><span>{monthlyOverview.monthLabel}</span></h2>
+          {monthlySections.map(([mode,label,ids,Icon]) => (
+            <button key={mode} onClick={() => setMonthlyOverviewMode(mode)} aria-haspopup="dialog" aria-expanded={monthlyOverviewMode === mode}>
+              <Icon/><span>{label}<strong>{ids.length}</strong></span>
+            </button>
+          ))}
+        </div>
+        {monthlyOverviewMode && (
+          <dialog ref={monthDialog} className={ui.month} aria-labelledby="monthly-title"
+            onClose={()=>setMonthlyOverviewMode(null)}>
+            <div className={ui.monthTop}>
+              <div>
+                <span><Calendar/>{monthlyOverview.monthLabel}</span>
+                <h2 id="monthly-title">{monthlySections.find(([mode])=>mode===monthlyOverviewMode)?.[1]}
+                  <small>{visibleMonthlyRecords.length} {visibleMonthlyRecords.length===1 ? "evento" : "eventi"}</small>
+                </h2>
+              </div>
+              <button aria-label="Chiudi dettaglio" onClick={()=>monthDialog.current?.close()}><X/></button>
+            </div>
+            <div className={ui.monthSwitch}>
+              {monthlySections.map(([mode,label,ids,Icon])=>(
+                <button key={mode} aria-pressed={mode===monthlyOverviewMode} onClick={()=>setMonthlyOverviewMode(mode)}>
+                  <Icon/>{label}<b>{ids.length}</b>
+                </button>
+              ))}
+            </div>
+            <div key={monthlyOverviewMode} className={ui.monthRows} aria-live="polite">
+              {visibleMonthlyRecords.length===0 && <p>Nessun evento registrato nel mese.</p>}
+              {visibleMonthlyRecords.map(record=>{
+                const person = staff.find(emp=>emp.id===record.userId);
+                return <article key={record.id} className={ui.monthRow}>
+                  <div className={ui.monthPerson}>
+                    {person && <Portrait person={person}/>}
+                    <div><h3>{record.personName}</h3>{person && <p>{person.location}</p>}</div>
+                  </div>
+                  <span className={ui.result} data-status={record.status}>
+                    {record.status==="GIUSTIFICATA" ? <CheckCircle/> : record.status==="IN ATTESA" ? <Clock3/> : <AlertTriangle/>}
+                    {record.status.slice(0,1)+record.status.slice(1).toLowerCase()}
+                  </span>
+                  <div className={ui.when}>
+                    <span><Calendar/>{record.dateLabel}</span>
+                    <span><Clock3/>{record.timeLabel}</span>
+                  </div>
+                  <div className={ui.reason}><strong>{record.eventLabel}</strong>{record.note && <p>{record.note}</p>}</div>
+                  {person && <button className={ui.visit} onClick={()=>{
+                    monthDialog.current?.close();
+                    selectOverview(isArchivedEmployee(person) ? "former" : "active");
+                    setPreviewId(person.id);
+                    setMobileProfile(!wide);
+                    if (wide) requestAnimationFrame(()=>directory.current?.querySelector("aside")?.scrollIntoView({block:"nearest"}));
+                  }}>Vedi profilo <ArrowUpRight/></button>}
+                </article>;
+              })}
+            </div>
+          </dialog>
+        )}
 
       {successMsg && (
         <div className="p-3.5 text-xs font-semibold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/20 rounded-2xl border border-emerald-200 dark:border-emerald-900">
@@ -2548,163 +2311,69 @@ export function StaffDirectory({
         </div>
       )}
 
-      {errorMsg && !selectedEmployee && (
+      {errorMsg && !selectedEmployee && !createOpen && (
         <div className="p-3.5 text-xs font-semibold text-rose-700 bg-rose-50 dark:bg-rose-950/20 rounded-2xl border border-rose-200 dark:border-rose-900">
           {errorMsg}
         </div>
       )}
 
-      {archiveMode ? (
-        <div className="rounded-3xl border border-violet-200 bg-violet-50 p-5 text-sm text-violet-800 dark:border-violet-500/20 dark:bg-violet-500/10 dark:text-violet-100">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-violet-500">Archivio staff</p>
-              <h2 className="mt-1 text-lg font-black">Account bloccati ed ex dipendenti</h2>
-              <p className="mt-1 text-xs opacity-75">Qui trovi solo profili disattivati o segnati come ex dipendente.</p>
-            </div>
-              <Button type="button" variant="soft" onClick={() => selectOverview("active")} className="bg-white">
-              Torna allo staff attivo
-            </Button>
+
+        <div className={ui.workspace}>
+        <div className={ui.directory}>
+        <div className={ui.tabs}>
+          <button aria-pressed={!archiveMode} onClick={() => selectOverview("active")}><Users/>Team <b>{staff.length-archivedCount}</b></button>
+
+          <button aria-pressed={archiveMode} onClick={() => selectOverview("former")}><Archive/>Archivio <b>{archivedCount}</b></button>
+        </div>
+        <div className={ui.tools}>
+          <label><Search/><input type="search" aria-label="Cerca nel personale" placeholder="Nome, email o mansione" value={searchQuery} onChange={e=>setSearchQuery(e.target.value)}/></label>
+          <button aria-expanded={showFilters} aria-pressed={showFilters || !!(filterLocation || filterRole || filterStatus || filterManager)} onClick={()=>setShowFilters(!showFilters)}><SlidersHorizontal/>Filtri</button>
+          <div>
+            <button aria-label="Schede" aria-pressed={!list} onClick={()=>setList(false)}><LayoutGrid/></button>
+            <button aria-label="Elenco" aria-pressed={list} onClick={()=>setList(true)}><List/></button>
           </div>
         </div>
-      ) : null}
-
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#b54e7c]">
-            {archiveMode ? "Archivio" : "Directory"}
-          </p>
-          <h2 className="mt-1 text-xl font-black tracking-tight text-neutral-900 dark:text-white">
-            {archiveMode ? "Personale archiviato" : "Personale attivo"}
-          </h2>
+        {showFilters && <div className={ui.filters}>
+            <select value={filterLocation} onChange={(event) => setFilterLocation(event.target.value)} aria-label="Sede">
+              <option value="">Tutti i saloni</option>
+              {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
+            </select>
+            <select value={filterRole} onChange={(event) => setFilterRole(event.target.value)} aria-label="Ruolo">
+              <option value="">Tutti i ruoli</option>
+              {ROLE_OPTIONS.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
+            </select>
+            <select value={filterStatus} onChange={(event) => setFilterStatus(event.target.value)} aria-label="Stato">
+              <option value="">Tutti gli stati</option>
+              {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
+            </select>
+            <select value={filterManager} onChange={(event) => setFilterManager(event.target.value)} aria-label="Responsabile">
+              <option value="">Tutti i responsabili</option>
+              {managers.map((manager) => <option key={manager.id} value={manager.id}>{manager.name}</option>)}
+            </select>
+        </div>}
+        <div className={ui.count}>
+          <span aria-live="polite">{filteredStaff.length} {filteredStaff.length === 1 ? "profilo" : "profili"}{expiryMode && " · Scadenze entro 30 giorni"}{todayFilter==="PRESENTE" && " · Presenti ora"}{todayFilter==="ASSENTE" && " · Assenti oggi"}</span>
+          {hasActiveDirectoryFilters && <button onClick={clearDirectoryFilters}>Azzera filtri <X/></button>}
         </div>
-        <span className="rounded-full border border-[#eadde4] bg-white px-3 py-1.5 text-xs font-bold text-neutral-600 shadow-sm dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-300">
-          {filteredStaff.length} {filteredStaff.length === 1 ? "profilo" : "profili"}
-        </span>
-      </div>
-
-      {filteredStaff.length === 0 ? (
-        <div className="rounded-[24px] border border-dashed border-[#ddcbd4] bg-white px-5 py-14 text-center dark:border-white/10 dark:bg-neutral-900">
-          <div className="mx-auto grid size-11 place-items-center rounded-2xl bg-[#f8e8f0] text-[#a73568]"><Search className="size-5" /></div>
-          <p className="mt-4 font-bold text-neutral-800 dark:text-white">Nessun dipendente trovato</p>
-          <p className="mt-1 text-sm text-neutral-500">Modifica la ricerca oppure rimuovi i filtri applicati.</p>
-          {hasActiveDirectoryFilters ? (
-            <button type="button" onClick={clearDirectoryFilters} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl bg-neutral-900 px-4 text-xs font-bold text-white transition hover:bg-neutral-700">
-              <X className="size-4" /> Azzera filtri
+        {!filteredStaff.length && <p className={ui.empty}>Nessun profilo trovato.</p>}
+        <div className={list ? ui.list : ui.grid}>
+          {list && filteredStaff.length>0 && <div className={ui.columns}><span>Dipendente</span><span>Sede</span><span>Turno di oggi</span><span>Presenza</span></div>}
+          {filteredStaff.map(emp=>(
+            <button className={ui.person} aria-pressed={preview?.id===emp.id} key={emp.id} onClick={()=>{setPreviewId(emp.id);setMobileProfile(!wide)}} aria-label={`Apri la scheda di ${emp.name}`}>
+              <span className={ui.identity}><span className={ui.headshot} data-online={emp.attendanceToday?.status==="PRESENTE" && emp.active}><Portrait person={emp}/></span><span><strong>{emp.name}</strong><small>{emp.mansione || "Collaboratore"}</small></span></span>
+              <span className={ui.site}><MapPin/>{emp.location}</span>
+              <span className={ui.shift}><Clock3/>{shiftTime(emp)}</span><Presence person={emp}/><ChevronRight/>
             </button>
-          ) : null}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {filteredStaff.map((emp) => (
-            <Card
-              key={emp.id}
-              role="button"
-              tabIndex={0}
-              aria-label={`Apri la scheda di ${emp.name}`}
-              onClick={() => openEmployeeProfile(emp)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  openEmployeeProfile(emp);
-                }
-              }}
-              className="group flex min-h-[280px] cursor-pointer flex-col justify-between overflow-hidden rounded-[22px] border-[#eadde4] bg-white p-0 shadow-[0_8px_24px_rgba(104,62,79,0.05)] transition duration-200 hover:border-[#dca8bf] hover:shadow-[0_14px_32px_rgba(104,62,79,0.11)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d96b94] focus-visible:ring-offset-2 dark:border-white/10 dark:bg-neutral-900"
-            >
-              <div className="p-5">
-                <div className="flex items-start gap-3.5">
-                  <div className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#eadde4] bg-[#f8e8f0] text-lg font-bold text-paradise-noir shadow-sm">
-                    {emp.photoUrl ? (
-                      <img src={resolveDrivePhotoUrl(emp.photoUrl)} alt={emp.name} className="size-full object-cover" />
-                    ) : (
-                      emp.name.slice(0, 2).toUpperCase()
-                    )}
-                    {isAuthorizedToEdit && (
-                      <label
-                        className="absolute inset-x-1 bottom-1 flex cursor-pointer items-center justify-center rounded-lg bg-black/65 px-1 py-0.5 text-[8px] font-black uppercase tracking-[0.08em] text-white opacity-0 transition group-hover:opacity-100"
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        {photoUploadingId === emp.id ? "..." : "Foto"}
-                        <input
-                          type="file"
-                          accept="image/*,.heic,.heif"
-                          className="hidden"
-                          disabled={photoUploadingId === emp.id}
-                          onChange={(event) => {
-                            const file = event.currentTarget.files?.[0];
-                            event.currentTarget.value = "";
-                            void handleStaffPhotoUpload(emp.id, file);
-                          }}
-                        />
-                      </label>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="min-w-0 text-[15px] font-extrabold leading-5 text-paradise-noir transition-colors group-hover:text-[#a73568] dark:text-white">
-                      {emp.name}
-                      </h3>
-                      <Badge tone={getStatusTone(emp.employeeStatus)}>{emp.employeeStatus}</Badge>
-                    </div>
-                    <p className="mt-1 truncate text-xs font-semibold text-neutral-500">{emp.mansione || "Collaboratore"}</p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {emp.attendanceToday?.absent ? <Badge tone="pink">Assente oggi</Badge> : null}
-                      {emp.attendanceToday?.lateApprovalStatus === "PENDING" ? <Badge tone="gold">Ritardo da confermare</Badge> : null}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 space-y-2.5 border-t border-[#f1e7ec] pt-4 text-xs text-neutral-500 dark:border-white/10 dark:text-neutral-400">
-                  {emp.attendanceToday?.plannedStart ? (
-                    <div className={cn("flex items-start gap-2 rounded-xl border px-3 py-2.5 font-semibold", emp.attendanceToday.absent ? "border-rose-100 bg-rose-50 text-rose-700" : "border-emerald-100 bg-emerald-50 text-emerald-700")}>
-                      <AlarmClock className="mt-0.5 size-3.5 shrink-0" />
-                      <span className="leading-4">
-                        Turno {emp.attendanceToday.plannedStart}{emp.attendanceToday.plannedEnd ? `–${emp.attendanceToday.plannedEnd}` : ""} · {emp.attendanceToday.lateApprovalStatus
-                          ? `entrata ${emp.attendanceToday.firstEntry ?? "registrata"} · ritardo da confermare`
-                          : emp.attendanceToday.absent
-                          ? `nessuna timbratura (+${emp.attendanceToday.elapsedMinutes} min oltre il limite)`
-                          : emp.attendanceToday.firstEntry
-                            ? `entrata ${emp.attendanceToday.firstEntry}`
-                            : emp.attendanceToday.status === "GIUSTIFICATO"
-                              ? "assenza giustificata"
-                              : emp.attendanceToday.status === "RIPOSO"
-                                ? "riposo"
-                                : "in attesa dell’orario"}
-                      </span>
-                    </div>
-                  ) : null}
-                  <div className="flex min-w-0 items-center gap-2">
-                    <MapPin className="size-3.5 shrink-0 text-neutral-400" />
-                    <span className="truncate font-semibold text-neutral-700 dark:text-neutral-200">{emp.location}</span>
-                  </div>
-                  {emp.whatsappPhone && (
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Phone className="size-3.5 shrink-0 text-neutral-400" />
-                      <span className="truncate">{emp.whatsappPhone}</span>
-                    </div>
-                  )}
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Mail className="size-3.5 shrink-0 text-neutral-400" />
-                    <span className="truncate">{emp.email}</span>
-                  </div>
-                  {emp.managerName && (
-                    <div className="flex min-w-0 items-center gap-2">
-                      <User className="size-3.5 shrink-0 text-neutral-400" />
-                      <span className="truncate">Resp. <strong className="text-neutral-700 dark:text-neutral-200">{emp.managerName}</strong></span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="mt-auto flex items-center justify-between border-t border-[#f1e7ec] bg-[#fcfafb] px-5 py-3.5 text-xs font-bold text-[#a73568] transition-colors group-hover:bg-[#fff7fb] dark:border-white/10 dark:bg-neutral-950/40">
-                <span>Apri scheda</span>
-                <ExternalLink className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-              </div>
-            </Card>
           ))}
         </div>
-      )}
-
+        </div>
+        {wide ? (preview && <aside key={preview.id} aria-label="Scheda dipendente" className={ui.side}>{profile}</aside>) :
+          (preview && <dialog aria-labelledby="team-name" ref={dialog} className={ui.dialog} onClose={()=>setMobileProfile(false)}>
+            <button className={ui.close} aria-label="Chiudi" onClick={()=>dialog.current?.close()}><X/></button>
+            {profile}
+          </dialog>)}
+        </div>
+      </div>
       {/* SUCCESS CREATION BANNER */}
       {creationMessage && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-md animate-in fade-in duration-200">
@@ -2722,241 +2391,280 @@ export function StaffDirectory({
         </div>
       )}
 
-      {/* FULLSCREEN: CREATE MANUALLY NEW EMPLOYEE */}
-      {showCreateModal && newEmployeeForm && (
-        <div className="fixed inset-0 z-50 bg-[#f4edf1] animate-in fade-in duration-200 dark:bg-neutral-950">
-          <Card className="flex h-[100dvh] w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-[#fbf8fa] p-0 shadow-none dark:bg-neutral-950">
-            <div className="flex shrink-0 items-center justify-between border-b border-[#eadde4] bg-white px-4 py-4 dark:border-white/10 dark:bg-neutral-900 sm:px-7 sm:py-5 lg:px-12 2xl:px-20">
-              <div className="flex min-w-0 items-center gap-3.5">
-                <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#f8d7e7] to-[#ffeaf3] text-[#b83d7f] shadow-sm">
-                  <UserPlus className="size-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#b83d7f]">Anagrafica staff</p>
-                  <h2 className="truncate text-xl font-extrabold text-paradise-noir dark:text-white sm:text-2xl">Aggiungi nuovo dipendente</h2>
-                  <p className="mt-0.5 hidden text-xs font-medium text-neutral-500 sm:block">Inserisci i dati essenziali: le credenziali possono essere generate automaticamente.</p>
-                </div>
-              </div>
-              <button 
-                type="button"
-                aria-label="Chiudi"
-                className="grid size-10 shrink-0 place-items-center rounded-2xl border border-black/10 bg-white text-neutral-600 shadow-sm transition hover:border-[#e9a9c8] hover:bg-[#fff3f8] hover:text-[#b83d7f] active:scale-95 dark:border-white/10 dark:bg-neutral-800 dark:text-white/70"
-                onClick={() => setShowCreateModal(false)}
-              >
-                <X className="size-5" />
+      {createOpen && newEmployeeForm && (
+        <dialog ref={hireDialog} className={ui.hire} aria-labelledby="hire-title"
+          onCancel={event=>{event.preventDefault();if(!submitting) cancelHire()}}>
+          <div className={ui.hireTitle}>
+            <svg className={ui.hireWaves} viewBox="0 0 550 120" preserveAspectRatio="none" aria-hidden="true">
+              {Array.from({length:32},(_,i)=><path key={i} d={`M0 ${126+i} C210 ${-98+i*6} 290 ${223-i*7} 560 ${24+i*3}`} stroke="#ffc5e3" opacity=".38" fill="none" strokeWidth=".75"/>)}
+            </svg>
+            <UserPlus/>
+            <div><p>Staff Paradise</p><h2 id="hire-title">Nuovo dipendente</h2></div>
+            <button type="button" disabled={submitting} aria-label="Chiudi" onClick={cancelHire}><X/></button>
+          </div>
+          <div className={ui.hireSteps}>
+            {hireSteps.map(([title],index)=>(
+              <button key={title} type="button" aria-current={index===hireStep?"step":undefined}
+                disabled={index>=hireStep || submitting} onClick={()=>changeStep(index)}>
+                <span>{index<hireStep ? <Check/> : index+1}</span>{title}
               </button>
+            ))}
+          </div>
+          <form onSubmit={e=>{
+            e.preventDefault();
+            if(submitting) return;
+            if(hireStep<hireSteps.length-1) changeStep(hireStep+1);
+            else void handleCreateEmployee(e);
+          }}>
+            <div key={hireStep} className={ui.hireBody}>
+              <h3 tabIndex={-1}>{hireSteps[hireStep][1]}</h3>
+              <p>{hireSteps[hireStep][2]}</p>
+              {hireStep===0 && <div className={ui.hireFields}>
+                  <label>
+                    <span>Nome e cognome <b>*</b></span>
+                    <Field required autoComplete="name" value={newEmployeeForm.name || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, name: e.target.value } : null)} placeholder="Es. Angela Bianchi" />
+                  </label>
+                  <label>
+                    <span>Email aziendale <b>*</b></span>
+                    <Field required type="email" autoComplete="email" value={newEmployeeForm.email || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, email: e.target.value } : null)} placeholder="nome@paradisebeauty.it" />
+                  </label>
+                  <label>
+                    <span>Numero WhatsApp</span>
+                    <Field inputMode="tel" autoComplete="tel" value={newEmployeeForm.whatsappPhone || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, whatsappPhone: e.target.value } : null)} placeholder="+39 333 000 0000" />
+                  </label>
+                  <label>
+                    <span>Foto profilo</span>
+                    <Field type="url" value={newEmployeeForm.photoUrl || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, photoUrl: e.target.value } : null)} placeholder="Incolla il link della foto" />
+                  </label>
+                  <label>
+                    <span>Data di nascita</span>
+                    <Field type="date" value={newEmployeeForm.birthDate || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, birthDate: e.target.value } : null)} />
+                  </label>
+                  <label>
+                    <span>Codice fiscale</span>
+                    <Field value={newEmployeeForm.fiscalCode || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, fiscalCode: e.target.value.toUpperCase() } : null)} placeholder="Codice fiscale" />
+                  </label>
+              </div>}
+              {hireStep===1 && <div className={ui.hireFields}>
+                  <label><span>Reparto *</span><Select required aria-label="Reparto" value={newEmployeeForm.department_key || ""} onChange={e=>setNewEmployeeForm(prev=>prev?{...prev,department_key:e.target.value}:null)}><option value="">Seleziona un reparto</option>{departments.map(d=><option key={d.key} value={d.key}>{d.name}</option>)}</Select></label>
+                  <label>
+                    <span>Mansione <b>*</b></span>
+                    <Select required value={customMansioneCreate ? "custom" : (newEmployeeForm.mansione || "").toLowerCase()} onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "custom") {
+                        setCustomMansioneCreate(true);
+                        setNewEmployeeForm(prev => prev ? { ...prev, mansione: "" } : null);
+                      } else {
+                        setCustomMansioneCreate(false);
+                        setNewEmployeeForm(prev => prev ? { ...prev, mansione: val } : null);
+                      }
+                    }}>
+                      <option value="">Seleziona la mansione</option>
+                      {mansioniList.map((m) => <option key={m} value={m.toLowerCase()}>{m}</option>)}
+                      <option value="custom">+ Aggiungi altra mansione</option>
+                    </Select>
+                    {customMansioneCreate && <Field required maxLength={100} value={newEmployeeForm.mansione || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, mansione: e.target.value } : null)} placeholder="Scrivi la nuova mansione" />}
+                  </label>
+                  <label>
+                    <span>Livello professionale</span>
+                    <Select value={newEmployeeForm.professionalLevel || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, professionalLevel: e.target.value as ProfessionalLevel } : null)}>
+                      <option value="">Non specificato</option>
+                      {PROFESSIONAL_LEVELS.map(level => <option key={level} value={level}>{level}</option>)}
+                    </Select>
+                  </label>
+                  <label>
+                    <span>Salone <b>*</b></span>
+                    <Select required value={newEmployeeForm.sedeId || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, sedeId: e.target.value } : null)}>
+                      {locations.map((loc) => <option key={loc.id} value={loc.id}>{loc.name}</option>)}
+                    </Select>
+                  </label>
+                  <label>
+                    <span>Responsabile</span>
+                    <Select value={newEmployeeForm.managerId || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, managerId: e.target.value } : null)}>
+                      <option value="">Nessuno</option>
+                      {managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </Select>
+                  </label>
+                  <label>
+                    <span>Stato <b>*</b></span>
+                    <Select value={newEmployeeForm.employeeStatus || "Attivo"} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, employeeStatus: e.target.value } : null)}>
+                      {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
+                    </Select>
+                  </label>
+                  <label>
+                    <span>Ruolo sistema <b>*</b></span>
+                    <Select value={newEmployeeForm.role || "DIPENDENTE"} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, role: e.target.value } : null)}>
+                      {createRoleOptions.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
+                    </Select>
+                  </label>
+                  <label className={ui.exclude}><input type="checkbox" checked={newEmployeeForm.mcp_excluded === true} onChange={e=>setNewEmployeeForm(prev=>prev?{...prev,mcp_excluded:e.target.checked}:null)} />Escludi dai connettori MCP</label>
+              </div>}
+              {hireStep===2 && <div className={ui.hireFields}>
+                  <label>
+                    <span>Inizio rapporto <b>*</b></span>
+                    <Field required type="date" value={newEmployeeForm.contractStart || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, contractStart: e.target.value } : null)} />
+                  </label>
+                  <label>
+                    <span>Fine contratto</span>
+                    <Field type="date" min={newEmployeeForm.contractStart} value={newEmployeeForm.contractEnd || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, contractEnd: e.target.value } : null)} />
+                  </label>
+                  <label>
+                    <span>IBAN</span>
+                    <Field value={newEmployeeForm.iban || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, iban: e.target.value.toUpperCase() } : null)} placeholder="IT00 0000 0000 0000 0000 0000 000" />
+                  </label>
+                  <label>
+                    <span>Note amministrazione HR</span>
+                    <textarea value={newEmployeeForm.hrNotes || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, hrNotes: e.target.value } : null)} placeholder="Aggiungi informazioni interne sul contratto o sul dipendente…" rows={2} />
+                  </label>
+                  <WorkforceFields value={newEmployeeForm.workforceData}
+                    onChange={workforceData => setNewEmployeeForm(prev => prev ? { ...prev, workforceData } : prev)} />
+              </div>}
+              {hireStep===3 && <>
+                <div className={ui.hireFields}>
+                  <label>
+                    <span>PIN (4–6 cifre)</span>
+                    <Field type="password" inputMode="numeric" autoComplete="off" value={pinInput} onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Genera automaticamente" maxLength={6} />
+                  </label>
+                  <label>
+                    <span>Conferma PIN</span>
+                    <Field type="password" inputMode="numeric" autoComplete="off" value={pinConfirmInput} onChange={(e) => setPinConfirmInput(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Ripeti il PIN" maxLength={6} />
+                  </label>
+                </div>
+                <h4>Accessi abilitati</h4>
+                <p>Seleziona le aree visibili al dipendente.</p>
+                <div className={ui.permissions}>
+                  {ACCESS_PRESETS.map(access=>{
+                    const active = newEmployeeForm.accessList?.includes(access) ?? false;
+                    return <button key={access} aria-pressed={active} type="button" onClick={()=>toggleAccessInCreate(access)}>
+                      {active && <Check/>}{ACCESS_LABELS[access] || access}
+                    </button>;
+                  })}
+                </div>
+                <div className={ui.invitation}><Mail/><p>Invito personale per <strong>{newEmployeeForm.email}</strong>. Al primo accesso sarà necessario cambiare la password provvisoria.</p></div>
+              </>}
             </div>
-
-            {errorMsg && (
-              <div className="mx-4 mt-4 shrink-0 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800 sm:mx-7 lg:mx-12 2xl:mx-20" role="alert">
-                {errorMsg}
-              </div>
-            )}
-
-            <form onSubmit={handleCreateEmployee} className="flex min-h-0 flex-1 flex-col">
-              <div className="luxury-scroll flex-1 space-y-5 overflow-y-auto p-4 sm:p-6 lg:px-12 lg:py-8 2xl:px-20">
-                <section className="rounded-[22px] border border-[#eadde4] bg-white p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900 sm:p-5">
-                  <div className="mb-4 flex items-center gap-3">
-                    <div className="grid size-9 place-items-center rounded-xl bg-[#fff0f6] text-[#b83d7f]"><User className="size-4" /></div>
-                    <div>
-                      <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">Dati personali</h3>
-                      <p className="text-[11px] font-medium text-neutral-500">Identità e contatti del dipendente</p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="space-y-1.5">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Nome e cognome <b className="text-[#c23878]">*</b></span>
-                      <Field required autoComplete="name" value={newEmployeeForm.name || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, name: e.target.value } : null)} placeholder="Es. Angela Bianchi" />
-                    </label>
-                    <label className="space-y-1.5">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Email aziendale <b className="text-[#c23878]">*</b></span>
-                      <Field required type="email" autoComplete="email" value={newEmployeeForm.email || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, email: e.target.value } : null)} placeholder="nome@paradisebeauty.it" />
-                    </label>
-                    <label className="space-y-1.5">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Numero WhatsApp</span>
-                      <Field inputMode="tel" autoComplete="tel" value={newEmployeeForm.whatsappPhone || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, whatsappPhone: e.target.value } : null)} placeholder="+39 333 000 0000" />
-                    </label>
-                    <label className="space-y-1.5">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Foto profilo</span>
-                      <Field type="url" value={newEmployeeForm.photoUrl || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, photoUrl: e.target.value } : null)} placeholder="Incolla il link della foto" />
-                    </label>
-                  </div>
-                </section>
-
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                  <section className="rounded-[22px] border border-[#eadde4] bg-white p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900 sm:p-5">
-                    <div className="mb-4 flex items-center gap-3">
-                      <div className="grid size-9 place-items-center rounded-xl bg-[#fff0f6] text-[#b83d7f]"><Briefcase className="size-4" /></div>
-                      <div>
-                        <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">Ruolo e sede</h3>
-                        <p className="text-[11px] font-medium text-neutral-500">Assegnazione operativa</p>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="block space-y-1"><span className="text-sm font-semibold">Reparto *</span><Select required aria-label="Reparto" value={newEmployeeForm.department_key || ""} onChange={e=>setNewEmployeeForm(prev=>prev?{...prev,department_key:e.target.value}:null)}><option value="">Seleziona un reparto</option>{departments.map(d=><option key={d.key} value={d.key}>{d.name}</option>)}</Select></label>
-                      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={newEmployeeForm.mcp_excluded === true} onChange={e=>setNewEmployeeForm(prev=>prev?{...prev,mcp_excluded:e.target.checked}:null)} />Escludi dai connettori MCP</label>
-                      <label className="space-y-1.5 sm:col-span-2">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Mansione <b className="text-[#c23878]">*</b></span>
-                        <Select required value={customMansioneCreate ? "custom" : (newEmployeeForm.mansione || "").toLowerCase()} onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === "custom") {
-                            setCustomMansioneCreate(true);
-                            setNewEmployeeForm(prev => prev ? { ...prev, mansione: "" } : null);
-                          } else {
-                            setCustomMansioneCreate(false);
-                            setNewEmployeeForm(prev => prev ? { ...prev, mansione: val } : null);
-                          }
-                        }}>
-                          <option value="">Seleziona la mansione</option>
-                          {mansioniList.map((m) => <option key={m} value={m.toLowerCase()}>{m}</option>)}
-                          <option value="custom">+ Aggiungi altra mansione</option>
-                        </Select>
-                        {customMansioneCreate && <Field required maxLength={100} value={newEmployeeForm.mansione || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, mansione: e.target.value } : null)} placeholder="Scrivi la nuova mansione" className="mt-2 animate-in fade-in slide-in-from-top-1 duration-200" />}
-                      </label>
-                      <label className="space-y-1.5 sm:col-span-2">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Livello professionale</span>
-                        <Select value={newEmployeeForm.professionalLevel || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, professionalLevel: e.target.value as ProfessionalLevel } : null)}>
-                          <option value="">Non specificato</option>
-                          {PROFESSIONAL_LEVELS.map(level => <option key={level} value={level}>{level}</option>)}
-                        </Select>
-                      </label>
-                      <label className="space-y-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Salone <b className="text-[#c23878]">*</b></span>
-                        <Select value={newEmployeeForm.sedeId || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, sedeId: e.target.value } : null)}>
-                          {locations.map((loc) => <option key={loc.id} value={loc.id}>{loc.name}</option>)}
-                        </Select>
-                      </label>
-                      <label className="space-y-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Responsabile</span>
-                        <Select value={newEmployeeForm.managerId || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, managerId: e.target.value } : null)}>
-                          <option value="">Nessuno</option>
-                          {managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                        </Select>
-                      </label>
-                      <label className="space-y-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Stato <b className="text-[#c23878]">*</b></span>
-                        <Select value={newEmployeeForm.employeeStatus || "Attivo"} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, employeeStatus: e.target.value } : null)}>
-                          {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
-                        </Select>
-                      </label>
-                      <label className="space-y-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Ruolo sistema <b className="text-[#c23878]">*</b></span>
-                        <Select value={newEmployeeForm.role || "DIPENDENTE"} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, role: e.target.value } : null)}>
-                          {createRoleOptions.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
-                        </Select>
-                      </label>
-                    </div>
-                  </section>
-
-                  <section className="rounded-[22px] border border-[#eadde4] bg-white p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900 sm:p-5">
-                    <div className="mb-4 flex items-center gap-3">
-                      <div className="grid size-9 place-items-center rounded-xl bg-[#fff0f6] text-[#b83d7f]"><ClipboardList className="size-4" /></div>
-                      <div>
-                        <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">Contratto</h3>
-                        <p className="text-[11px] font-medium text-neutral-500">Dati amministrativi e durata</p>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="space-y-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Inizio rapporto <b className="text-[#c23878]">*</b></span>
-                        <Field required type="date" value={newEmployeeForm.contractStart || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, contractStart: e.target.value } : null)} />
-                      </label>
-                      <label className="space-y-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Fine contratto</span>
-                        <Field type="date" value={newEmployeeForm.contractEnd || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, contractEnd: e.target.value } : null)} />
-                      </label>
-                      <label className="space-y-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Data di nascita</span>
-                        <Field type="date" value={newEmployeeForm.birthDate || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, birthDate: e.target.value } : null)} />
-                      </label>
-                      <label className="space-y-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Codice fiscale</span>
-                        <Field value={newEmployeeForm.fiscalCode || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, fiscalCode: e.target.value.toUpperCase() } : null)} placeholder="Codice fiscale" />
-                      </label>
-                      <label className="space-y-1.5 sm:col-span-2">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">IBAN</span>
-                        <Field value={newEmployeeForm.iban || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, iban: e.target.value.toUpperCase() } : null)} placeholder="IT00 0000 0000 0000 0000 0000 000" />
-                      </label>
-                    </div>
-                  </section>
-                </div>
-
-                <WorkforceFields value={newEmployeeForm.workforceData}
-                  onChange={workforceData => setNewEmployeeForm(prev => prev ? { ...prev, workforceData } : prev)} />
-
-                <section className="rounded-[22px] border border-[#efc5d9] bg-gradient-to-br from-[#fff7fa] to-[#fff] p-4 shadow-sm dark:border-[#6c3152] dark:from-[#25151f] dark:to-neutral-900 sm:p-5">
-                  <div className="mb-4 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="grid size-9 place-items-center rounded-xl bg-[#b83d7f] text-white shadow-sm"><Key className="size-4" /></div>
-                      <div>
-                        <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">Credenziali di accesso</h3>
-                        <p className="text-[11px] font-medium text-neutral-500">Lascia vuoto per generarle automaticamente</p>
-                      </div>
-                    </div>
-                    <span className="hidden rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-extrabold text-emerald-700 sm:inline-flex">Invio via email</span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <label className="space-y-1.5">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#a33a70]">PIN (4–6 cifre)</span>
-                      <Field inputMode="numeric" autoComplete="off" value={pinInput} onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Genera automaticamente" maxLength={6} />
-                    </label>
-                    <label className="space-y-1.5">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#a33a70]">Conferma PIN</span>
-                      <Field inputMode="numeric" autoComplete="off" value={pinConfirmInput} onChange={(e) => setPinConfirmInput(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Ripeti il PIN" maxLength={6} />
-                    </label>
-                    <p className="text-sm text-neutral-600 dark:text-neutral-300">Il primo accesso richiede l’invito personale e il cambio della password provvisoria.</p>
-                  </div>
-                </section>
-
-                <section className="rounded-[22px] border border-[#eadde4] bg-white p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900 sm:p-5">
-                  <div className="mb-4 flex items-center gap-3">
-                    <div className="grid size-9 place-items-center rounded-xl bg-[#fff0f6] text-[#b83d7f]"><Shield className="size-4" /></div>
-                    <div>
-                      <h3 className="text-sm font-extrabold text-neutral-900 dark:text-white">Accessi abilitati</h3>
-                      <p className="text-[11px] font-medium text-neutral-500">Seleziona le aree visibili al dipendente</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {ACCESS_PRESETS.map((access) => {
-                      const active = Array.isArray(newEmployeeForm.accessList) ? newEmployeeForm.accessList.includes(access) : false;
-                      return (
-                        <button key={access} type="button" onClick={() => toggleAccessInCreate(access)} className={cn(
-                          "inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all active:scale-95",
-                          active ? "border-[#c23878] bg-[#c23878] text-white shadow-sm" : "border-black/10 bg-[#fbf8fa] text-neutral-600 hover:border-[#e6a7c5] hover:bg-[#fff3f8] dark:border-white/10 dark:bg-neutral-800 dark:text-neutral-300"
-                        )}>
-                          {active && <Check className="size-3.5" />}
-                          {ACCESS_LABELS[access] || access}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-
-                <label className="block rounded-[22px] border border-[#eadde4] bg-white p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900 sm:p-5">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wide text-neutral-500">Note amministrazione HR</span>
-                  <textarea value={newEmployeeForm.hrNotes || ""} onChange={(e) => setNewEmployeeForm(prev => prev ? { ...prev, hrNotes: e.target.value } : null)} placeholder="Aggiungi informazioni interne sul contratto o sul dipendente…" rows={2} className="mt-2 w-full resize-none rounded-2xl border border-black/10 bg-[#fbf8fa] p-3 text-sm outline-none transition focus:border-paradise-pink focus:ring-4 focus:ring-paradise-pink/15 dark:border-white/10 dark:bg-white/5 dark:text-white" />
-                </label>
-              </div>
-
-              <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-[#eadde4] bg-white px-4 py-4 shadow-[0_-10px_30px_rgba(91,49,73,0.06)] dark:border-white/10 dark:bg-neutral-900 sm:flex-row sm:items-center sm:justify-between sm:px-7 lg:px-12 2xl:px-20">
-                <p className="text-[11px] font-semibold text-neutral-500"><span className="text-[#c23878]">*</span> Campi obbligatori</p>
-                <div className="flex gap-3">
-                <Button type="button" variant="soft" onClick={() => setShowCreateModal(false)}>
-                  Annulla
-                </Button>
-                <Button 
-                  type="submit" 
-                  disabled={submitting}
-                  className="min-w-44 bg-gradient-to-r from-[#c23878] to-[#e16fa5] font-extrabold text-white shadow-lg shadow-[#c23878]/20"
-                >
-                  {submitting ? "Salvataggio…" : "Salva dipendente"}
-                </Button>
-                </div>
-              </div>
-            </form>
-          </Card>
-        </div>
+            {errorMsg && <p role="alert" className={ui.hireError}>{errorMsg}</p>}
+            <div className={ui.hireFooter}>
+              <button type="button" disabled={submitting} onClick={()=>hireStep ? changeStep(hireStep-1) : cancelHire()}>
+                {hireStep ? <><ChevronLeft/>Indietro</> : "Annulla"}
+              </button>
+              <span>{hireStep+1} di {hireSteps.length}</span>
+              <button type="submit" disabled={submitting}>{hireStep<3 ? <>Continua<ChevronRight/></> : submitting ? "Salvataggio…" : "Salva dipendente"}</button>
+            </div>
+          </form>
+        </dialog>
       )}
     </div>
   );
+}
+
+function Portrait({person}: {person: Employee}) {
+  const src = resolveAuthenticatedPhotoUrl(person.photoUrl);
+  const [broken,setBroken] = useState("");
+  const parts = person.name.trim().split(/\s+/);
+  return <span className={ui.avatar} aria-hidden="true">
+    {src && broken !== src ? <img loading="lazy" src={src} alt="" onError={()=>setBroken(src)}/> :
+      (parts[0].slice(0,1)+(parts.length>1 ? parts[parts.length-1].slice(0,1) : "")).toUpperCase()}
+  </span>;
+}
+
+function shiftTime(person: Employee) {
+  const a = person.attendanceToday;
+  return a?.plannedStart ? [a.plannedStart,a.plannedEnd].filter(Boolean).join(" – ") : "Senza turno";
+}
+
+function Presence({person}: {person: Employee}) {
+  const a = person.attendanceToday;
+  const labels = {
+    PRESENTE:"Presente", IN_PAUSA:"In pausa", USCITO:"Uscito", ASSENTE:"Assente",
+    ATTESO:"Atteso", RIPOSO:"Riposo", GIUSTIFICATO:"Giustificato", NESSUN_TURNO:person.employeeStatus,
+    RITARDO_DA_APPROVARE:"Ritardo da confermare", RITARDO_RIFIUTATO:"Ritardo rifiutato"
+  };
+  const status = !person.active ? null : a?.lateApprovalStatus==="PENDING" ? "RITARDO_DA_APPROVARE" : a?.absent ? "ASSENTE" : a?.status;
+  return <span className={ui.presence} data-state={status}>{status ? labels[status] : person.employeeStatus}</span>;
+}
+
+const detailSections = ["Anagrafica","Presenze","Contratti","Documenti","Permessi","Cronologia"] as const;
+function profileDate(value?: string | null) {
+  if (!value || Number.isNaN(Date.parse(value))) return "—";
+  return new Date(value).toLocaleDateString("it-IT",{day:"numeric",month:"short",year:"numeric",timeZone:"Europe/Rome"});
+}
+
+function TeamDetails({person,admin,edit}:{person:Employee;admin:boolean;edit:(modify?:boolean)=>void}) {
+  const [section,setSection] = useState<typeof detailSections[number] | "Password">("Anagrafica");
+  const [events,setEvents] = useState<EmploymentHistoryEvent[] | null>(null);
+  const [failed,setFailed] = useState(false);
+  const needsHistory = section==="Cronologia" || section==="Permessi" || section==="Presenze";
+  useEffect(()=>{
+    if (!needsHistory || events || failed) return;
+    const controller = new AbortController();
+    fetch(`/api/employees/${encodeURIComponent(person.id)}/history`,{cache:"no-store",signal:controller.signal})
+      .then(async response=>{
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (!Array.isArray(data.events)) throw Error();
+        if (!controller.signal.aborted) setEvents(data.events);
+      }).catch(()=>{if (!controller.signal.aborted) setFailed(true)});
+    return ()=>controller.abort();
+  },[person.id,needsHistory,events,failed]);
+
+  const history = [...(events ?? [])];
+  if (person.lastEditedAt) history.push({
+    id:"latest-edit",type:"Ultima modifica anagrafica",status:person.lastEditedByName || "",
+    occurredAt:person.lastEditedAt,note:""
+  });
+  const visible = history.filter(e=>section==="Cronologia" ||
+    (section==="Permessi" ? /ferie|permesso|riposo/i.test(e.type) : matchesEmploymentHistoryFilter(e,"ATTENDANCE")))
+    .sort((a,b)=>Date.parse(b.occurredAt)-Date.parse(a.occurredAt));
+  const digits = person.whatsappPhone?.replace(/\D/g,"").replace(/^00/,"");
+  const number = /^3\d{9}$/.test(digits) ? "39"+digits : digits;
+  const today = person.attendanceToday;
+  return <>
+    <div className={ui.quick}>
+      {number && <a href={`https://wa.me/${number}`} target="_blank" rel="noopener noreferrer"><MessageCircle/>WhatsApp</a>}
+      {person.email && <a href={`mailto:${person.email}`}><Mail/>Email</a>}
+      {admin && <button onClick={()=>edit(true)}><Pencil/>Modifica</button>}
+      {admin && person.role!=="ZERO" && <button aria-pressed={section==="Password"} onClick={()=>setSection(section==="Password"?"Anagrafica":"Password")}><Key/>Password</button>}
+    </div>
+    <div className={ui.sections} aria-label="Sezioni profilo">
+      {detailSections.map(label=><button key={label} aria-pressed={section===label} onClick={()=>setSection(label)}>{label}</button>)}
+    </div>
+    <div className={ui.panel} key={section}>
+      {section==="Password" && admin && person.role!=="ZERO" &&
+        <ResetPasswordEmail id={person.id} enabled={person.active} email={person.email}/>}
+      {section==="Anagrafica" && <>
+        <span><MapPin/>{person.location}</span>
+        <span><Clock3/>{shiftTime(person)}<Presence person={person}/></span>
+        {person.managerName && <span><User/>Responsabile · {person.managerName}</span>}
+        {person.whatsappPhone && <a href={`tel:${person.whatsappPhone}`}><Phone/>{person.whatsappPhone}</a>}
+        {person.email && <a href={`mailto:${person.email}`}><Mail/>{person.email}</a>}
+        {person.contractStart && <span><Briefcase/>Nel team dal {profileDate(person.contractStart)}</span>}
+      </>}
+      {section==="Presenze" && <>
+        <span><Clock3/>{shiftTime(person)}<Presence person={person}/></span>
+        {today?.firstEntry && <span>Entrata alle {today.firstEntry}</span>}
+        {today?.status==="ASSENTE" && <span>Nessuna timbratura · {today.elapsedMinutes} min oltre il limite</span>}
+        <h3>Ritardi e mancate timbrature</h3>
+      </>}
+      {section==="Contratti" && <>
+        {person.contractStart || person.contractEnd || person.contractType ?
+          <article><strong>{person.contractType || "Contratto"}</strong>
+          <p>Inizio · {profileDate(person.contractStart)}</p>
+          <p>Scadenza · {profileDate(person.contractEnd)}</p></article> : <p>Contratto non registrato.</p>}
+        {person.contractHistory?.map((row,i)=><article key={i}><strong>{row.tipo || "Rinnovo"}</strong>
+          <p>{profileDate(row.startDate)} – {profileDate(row.endDate)}</p><p>{row.status}</p></article>)}
+      </>}
+      {section==="Documenti" && (person.documents?.length ? person.documents.map(doc=>(
+        <a key={doc.id} href={`/api/documents/${encodeURIComponent(doc.id)}/download`} target="_blank" rel="noreferrer">
+          <FileText/><span>{doc.title}<small>{profileDate(doc.documentDate || doc.createdAt)}</small></span><ExternalLink/>
+        </a>)) : <p>Nessun documento disponibile.</p>)}
+      {section==="Permessi" && <h3>Ferie, permessi e riposi</h3>}
+      {needsHistory && (failed ? <button onClick={()=>setFailed(false)}>Storico non disponibile. Riprova</button> :
+        !events ? <p role="status">Caricamento…</p> : visible.length ?
+          <ol>{visible.map(event=><li key={event.id}><small>{profileDate(event.occurredAt)} · {event.status}</small>
+            <strong>{event.type}</strong>{event.note && <p>{event.note}</p>}</li>)}</ol>
+        : <p>Nessun evento registrato.</p>)}
+    </div>
+    <button className={ui.primary} onClick={()=>edit()}>Profilo completo <ArrowUpRight/></button>
+  </>;
 }

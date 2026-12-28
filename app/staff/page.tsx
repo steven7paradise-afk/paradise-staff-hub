@@ -288,10 +288,8 @@ export default async function StaffPage({
   return (
     <AppShell
       title="Staff Paradise"
-      subtitle="Elenco anagrafiche dipendenti, ruoli, accessi attivi e note amministrative."
-      transparentMain
+      role={session?.user?.role} hideHeader transparentMain
     >
-      <div className="administrative-night-page">
       <StaffDirectory
         initialStaff={staff.map((user) => {
           const sicknessStats = user.leave_requests.reduce(
@@ -425,7 +423,6 @@ export default async function StaffPage({
           records: monthlyRecords,
         }}
       />
-      </div>
     </AppShell>
   );
 }
