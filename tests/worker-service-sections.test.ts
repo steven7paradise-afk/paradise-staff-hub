@@ -37,10 +37,18 @@ test("server rejects missing, foreign, duplicate workers and unsupported service
   assert.throws(() => parseWorkerServices([{ ...a, draftDetail: "x".repeat(601) }], ["a"]));
 });
 
-test("solo work defaults to two separately editable sections for the same worker", () => {
-  const sections = reconcileWorkerServices([], ["a"]);
-  assert.equal(sections.length, 2);
-  assert.deepEqual(sections.map(section => section.staffId), ["a", "a"]);
+test("only distinct collaborators add a section, including after reopening", () => {
+  const solo = [emptyWorkerService("a")];
+  const old = [...solo, { ...emptyWorkerService("a"), slot: "additional" as const }];
+  assert.deepEqual(reconcileWorkerServices([], ["a", "a"]), solo);
+  assert.deepEqual(restoreWorkerServices({ worker_service_sections: old }, ["a"], "", fallback), solo);
+  const team = reconcileWorkerServices(old, ["a", "b"]);
+  assert.deepEqual(team, [...solo, emptyWorkerService("b")]);
+  assert.deepEqual(reconcileWorkerServices(team, ["a"]), solo);
+});
+
+test("saved legacy solo notes remain independently editable", () => {
+  const sections = [emptyWorkerService("a"), { ...emptyWorkerService("a"), slot: "additional" as const }];
   assert.notEqual(workerServiceKey(sections[0]), workerServiceKey(sections[1]));
   sections[0] = { ...sections[0], services: ["Taglio"], details: ["Solo punte"] };
   sections[1] = { ...sections[1], services: ["Piega"], details: ["Onde morbide"] };
@@ -51,7 +59,7 @@ test("solo work defaults to two separately editable sections for the same worker
   assert.equal((combinedWorkerServiceNote(saved, [{ id: "a", name: "Nicol" }]).match(/Nicol\.{14}/g) || []).length, 1);
 });
 test("a collaborator replaces the unused solo section without reassigning existing notes", () => {
-  const sections = reconcileWorkerServices([], ["a"]);
+  const sections = [emptyWorkerService("a"), { ...emptyWorkerService("a"), slot: "additional" as const }];
   assert.deepEqual(reconcileWorkerServices(sections, ["a", "b"]).map(section => section.staffId), ["a", "b"]);
   sections[1].details = ["Lavoro fatto da A"];
   const team = reconcileWorkerServices(sections, ["a", "b"]);

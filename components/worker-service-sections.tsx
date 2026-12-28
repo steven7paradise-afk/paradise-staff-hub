@@ -26,7 +26,7 @@ export function WorkerServiceSections({ officeNote, serviceDate, workers, sectio
     day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Rome",
   }).format(new Date(receiptDateValue));
   const [openId, setOpenId] = useState<string | null | undefined>(undefined);
-  const activeId = openId === undefined ? (sections[0] ? workerServiceKey(sections[0]) : null) : openId;
+  const activeId = openId === undefined || (openId !== null && !sections.some(section => workerServiceKey(section) === openId)) ? (sections[0] ? workerServiceKey(sections[0]) : null) : openId;
   const [customFields, setCustomFields] = useState<Record<string, boolean>>({});
   function change(id: string, patch: Partial<WorkerServiceSection>) {
     onChange(sections.map(section => workerServiceKey(section) === id ? { ...section, ...patch } : section));
@@ -49,12 +49,15 @@ export function WorkerServiceSections({ officeNote, serviceDate, workers, sectio
       const name = appointmentStaffDisplayName(worker?.name, section.staffId);
       const expanded = activeId === workerServiceKey(section);
       const note = workerServiceNote(section);
+      const personIndex = sections.filter(item => !item.slot).findIndex(item => item.staffId === section.staffId);
+      const secondary = Boolean(section.slot) || personIndex === 1;
+      const label = section.slot ? "Servizi aggiuntivi salvati" : `Sezione ${personIndex + 1}`;
       const panelId = `${uid}-${index}`;
-      return <section className={styles.card} key={workerServiceKey(section)} aria-label={`Sezione ${index + 1}: servizi di ${name}`}>
+      return <section className={styles.card} key={workerServiceKey(section)} aria-label={`${label}: servizi di ${name}`}>
         <button type="button" className={styles.heading} aria-expanded={expanded} aria-controls={panelId}
           onClick={() => setOpenId(expanded ? (sections[index + 1] ? workerServiceKey(sections[index + 1]) : null) : workerServiceKey(section))}>
-          <span className={styles.number}>{index + 1}</span>
-          <span className={styles.title}><span>Sezione {index + 1} · {section.staffId === sections[0]?.staffId ? "Principale" : "Collaboratrice"}</span><strong>{name} <span className={styles.separator}>/</span> Servizi eseguiti</strong>
+          <span className={styles.number}>{section.slot ? "+" : personIndex + 1}</span>
+          <span className={styles.title}><span>{label} · {section.staffId === sections[0]?.staffId ? "Principale" : "Collaboratrice"}</span><strong>{name} <span className={styles.separator}>/</span> Servizi eseguiti</strong>
             <small>{section.services.join(" · ") || "Scegli uno o più servizi"}</small>
           </span>
           <ChevronDown size={22} className={expanded ? styles.rotated : ""} />
@@ -65,13 +68,13 @@ export function WorkerServiceSections({ officeNote, serviceDate, workers, sectio
             <legend className={styles.srOnly}>Servizi e nota di {name}</legend>
             <div className={styles.fields}>
               <div className={styles.services}><div className={styles.label}><strong>Servizi eseguiti</strong><span>Puoi scegliere più servizi</span></div>
-                <div className={styles.options}>{(index === 1 ? SECONDARY_SERVICE_OPTIONS : CLIENT_CONTROL_SERVICE_OPTIONS).map(service => {
+                <div className={styles.options}>{(secondary ? SECONDARY_SERVICE_OPTIONS : CLIENT_CONTROL_SERVICE_OPTIONS).map(service => {
                   const selected = section.services.includes(service);
                   return <button type="button" key={service} aria-pressed={selected} onClick={() => change(workerServiceKey(section), { services: selected ? section.services.filter(value => value !== service) : [...section.services, service] })}>{selected && <Check size={16} />}{service}</button>;
                 })}</div>
               </div>
-              <div className={`${styles.grid} ${index === 1 ? styles.singleRow : ""}`}>
-                {index !== 1 && ([['grammi', 'Quanti grammi?', ['100g', '150g', '200g']], ['lunghezza', 'Lunghezza', ['55cm', '65cm', '75cm']], ['fasce', 'Quante fasce?', ['1', '2', '3', '4', '5']]] as const).map(([key, label, options]) => {
+              <div className={`${styles.grid} ${secondary ? styles.singleRow : ""}`}>
+                {!secondary && ([['grammi', 'Quanti grammi?', ['100g', '150g', '200g']], ['lunghezza', 'Lunghezza', ['55cm', '65cm', '75cm']], ['fasce', 'Quante fasce?', ['1', '2', '3', '4', '5']]] as const).map(([key, label, options]) => {
                   const customKey = `${workerServiceKey(section)}-${key}`;
                   const custom = customFields[customKey] ?? Boolean(section[key] && !(options as readonly string[]).includes(section[key]));
                   return <div key={key}><strong className={styles.fieldLabel}>{label}</strong><div className={styles.options}>

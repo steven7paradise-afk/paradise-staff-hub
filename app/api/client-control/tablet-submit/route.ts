@@ -573,8 +573,8 @@ export async function POST(request: NextRequest) {
     [CLIENT_CONTROL_FIELD_IDS.clientName]: clientName || shopifyClientName || (isDraft ? "Cliente da completare" : ""),
     [CLIENT_CONTROL_FIELD_IDS.email]: textValue(body?.email),
     [CLIENT_CONTROL_FIELD_IDS.phone]: textValue(body?.phone),
-    [CLIENT_CONTROL_FIELD_IDS.discoverySource]: textValue(body?.discoverySource),
-    [CLIENT_CONTROL_FIELD_IDS.discoveryOther]: textValue(body?.discoveryOther),
+    [CLIENT_CONTROL_FIELD_IDS.discoverySource]: body?.discoverySource === undefined ? undefined : textValue(body.discoverySource),
+    [CLIENT_CONTROL_FIELD_IDS.discoveryOther]: body?.discoveryOther === undefined ? undefined : textValue(body.discoveryOther),
     client_control_service_title: textValue(body?.serviceTitle),
     [CLIENT_CONTROL_FIELD_IDS.depositPaid]: trustedDepositPaid,
     [CLIENT_CONTROL_FIELD_IDS.paid]: trustedPaid,
@@ -590,7 +590,7 @@ export async function POST(request: NextRequest) {
     [CLIENT_CONTROL_FIELD_IDS.serviceOwner]: staffNames[0] || undefined,
     [CLIENT_CONTROL_FIELD_IDS.serviceStaff]: staffNames.length ? staffNames : undefined,
     [CLIENT_CONTROL_FIELD_IDS.shopifyOrder]: shopifyOrder,
-    [CLIENT_CONTROL_FIELD_IDS.instagramTag]: textValue(body?.instagramTag),
+    [CLIENT_CONTROL_FIELD_IDS.instagramTag]: body?.instagramTag === undefined ? undefined : textValue(body.instagramTag),
     [CLIENT_CONTROL_FIELD_IDS.notes]: boolValue(body?.notes),
     client_control_notes_text: textValue(body?.customNoteText),
     worker_service_sections: workerServices,
@@ -724,7 +724,7 @@ export async function POST(request: NextRequest) {
   if (bookingId) {
     const auditAuthor = operationalUser?.name || operationalUser?.email || "Staff";
     const changes = previousAnswers
-      ? clientControlChangeSummary(previousAnswers, cleanAnswers)
+      ? clientControlChangeSummary(previousAnswers, { ...previousAnswers, ...cleanAnswers })
       : [];
     try {
       if (isDraft || operation === "created" || changes.length > 0) {

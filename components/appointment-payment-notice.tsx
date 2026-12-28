@@ -65,7 +65,7 @@ export function AppointmentPaymentNotice<T extends Payment>({ payments, loading,
   </div>;
 }
 
-export function AppointmentPaymentHistory({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+export function AppointmentPaymentHistory({ children, customer, onClose }: { children: ReactNode; customer: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
@@ -78,7 +78,11 @@ export function AppointmentPaymentHistory({ children, onClose }: { children: Rea
     onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className={styles.dialogInner}>
       <header className={styles.dialogHeader}>
-        <h2 id="payment-history-title">Pagamenti della cliente</h2>
+        <span className={styles.historyIcon}><ShoppingBag size={23} aria-hidden="true" /></span>
+        <div className={styles.historyTitle}>
+          <h2 id="payment-history-title">Pagamenti della cliente</h2>
+          {customer && <p>{customer}</p>}
+        </div>
         <button type="button" onClick={onClose} aria-label="Chiudi pagamenti"><X size={20} /></button>
       </header>
       {children}

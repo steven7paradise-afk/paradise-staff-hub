@@ -24,16 +24,14 @@ export function workerServiceKey(section: WorkerServiceSection) {
   return JSON.stringify([section.staffId, section.slot || "main"]);
 }
 
-/** Keep notes attached to their author, with two independent sections for solo work. */
+/** One section per person. Keep populated legacy slots with their original author. */
 export function reconcileWorkerServices(sections: WorkerServiceSection[], staffIds: string[]) {
-  const result = [...new Set(staffIds)].flatMap(id => {
+  return [...new Set(staffIds)].flatMap(id => {
     const own = sections.filter(section => section.staffId === id);
     const main = own.find(section => !section.slot) || emptyWorkerService(id);
     const additional = own.filter(section => section.slot);
-    return [main, ...additional.filter(section => staffIds.length === 1 || Boolean(workerServiceNote(section) || section.draftDetail.trim()))];
+    return [main, ...additional.filter(section => Boolean(workerServiceReceiptBody(section) || section.draftDetail.trim()))];
   });
-  if (result.length === 1) result.push({ ...emptyWorkerService(result[0].staffId), slot: "additional" });
-  return result;
 }
 
 export function orderedServiceStaff(ids: string[], primaryId?: string) {

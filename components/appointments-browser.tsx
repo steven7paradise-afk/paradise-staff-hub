@@ -11,7 +11,6 @@ import { endAppointmentWorkerSession } from "@/lib/appointment-logout";
 import { AppointmentsPinEntry } from "@/components/appointments-pin-entry";
 import { canWorkAcrossAppointmentLocations, suggestEmployeeForAppointmentSalon, appointmentOperatorInSalon, isAvailableAppointmentServiceWorker, appointmentStaffDisplayName, isAlwaysActiveAppointmentStaff, matchesAppointmentOwnerName, matchAppointmentEmployeeIds } from "@/lib/appointment-staff-access";
 import { restoreClientControlProducts } from "@/lib/client-control-products";
-import { ClientControlChecks } from "./client-control-checks";
 import { WorkerServiceSections } from "./worker-service-sections";
 import { combinedWorkerServiceNote, reconcileWorkerServices, orderedServiceStaff, restoreWorkerServices, type WorkerServiceSection } from "@/lib/worker-service-sections";
 import { AppointmentWorkerConfirmation } from "./appointment-worker-confirmation";
@@ -49,7 +48,6 @@ import {
   Loader2,
   RefreshCw,
   Cloud,
-  Instagram,
   ChevronDown,
   Receipt,
   User,
@@ -77,7 +75,7 @@ import { clientControlParagraph, clientControlServiceSentence } from "@/lib/clie
 import serviceDetailsStyles from "./service-details.module.css";
 import canceledStyles from "./appointments-canceled.module.css";
 import { AppointmentsAdminUnlock } from "@/components/appointments-admin-unlock";
-import { CLIENT_CONTROL_DISCOVERY_OPTIONS, CLIENT_CONTROL_FIELD_IDS } from "@/lib/client-control-form";
+import { CLIENT_CONTROL_FIELD_IDS } from "@/lib/client-control-form";
 import { isLikelySameCustomerEmail } from "@/lib/shopify-customer-match";
 import { compareCanceledAppointmentsLast } from "@/lib/appointment-order";
 import { overlappingAppointmentsByWorker } from "@/lib/appointment-overlap";
@@ -165,15 +163,12 @@ type ClientControlAppointmentForm = {
   clientName: string;
   email: string;
   phone: string;
-  discoverySource: string;
-  discoveryOther: string;
   serviceTitle: string;
   depositPaid: string;
   paid: string;
   staffIds: string[];
   shopifyOrder: string;
   secondShopifyOrder?: string;
-  instagramTag: string;
   customNoteText: string;
   notes: boolean;
   beforeMedia: boolean;
@@ -1902,15 +1897,12 @@ export function AppointmentsBrowser({
       clientName: "",
       email: "",
       phone: "",
-      discoverySource: "",
-      discoveryOther: "",
       serviceTitle: "",
       depositPaid: "",
       paid: "",
       staffIds: [],
       shopifyOrder: "",
       secondShopifyOrder: "",
-      instagramTag: "",
       customNoteText: "",
       notes: false,
       beforeMedia: false,
@@ -2155,33 +2147,39 @@ export function AppointmentsBrowser({
 
   const paymentRefreshRef = useRef(fetchTodayShopifyOrders);
   const paymentLookupSequence = useRef(0);
+  const paymentInFlight = useRef<number | null>(null);
   useEffect(() => { paymentRefreshRef.current = fetchTodayShopifyOrders; });
   useEffect(() => {
     if (!clientControlOpen || !clientControlForm.bookingId) return;
     const events = new EventSource("/api/appointments/events");
+    let lastRevision: string | undefined;
     const refresh = () => {
+      if (document.hidden) return;
       const form = clientControlFormRef.current;
-      void paymentRefreshRef.current({ clientName: form.clientName, email: form.email, phone: form.phone, shopifyOrder: form.shopifyOrder });
+      void paymentRefreshRef.current({ clientName: form.clientName, email: form.email, phone: form.phone, shopifyOrder: form.shopifyOrder }, true);
     };
-    events.addEventListener("payments.changed", refresh);
-    const visible = () => { if (document.visibilityState === "visible") refresh(); };
-    document.addEventListener("visibilitychange", visible);
-    return () => { events.close(); document.removeEventListener("visibilitychange", visible); };
-  }, [clientControlOpen, clientControlForm.bookingId]);
-  useEffect(() => {
-    if (!clientControlOpen || !clientControlForm.bookingId) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      const form = clientControlFormRef.current;
-      void paymentRefreshRef.current({ clientName: form.clientName, email: form.email, phone: form.phone, shopifyOrder: form.shopifyOrder });
-    }, 30_000);
-    return () => window.clearInterval(timer);
+    events.addEventListener("payments.changed", (event) => {
+      // Opening the form already starts the first lookup. SSE replays the
+      // current revision on every connection, including reconnects.
+      const revision = (event as MessageEvent<string>).data;
+      if (lastRevision !== undefined && lastRevision !== revision) refresh();
+      lastRevision = revision;
+    });
+    document.addEventListener("visibilitychange", refresh);
+    const timer = window.setInterval(refresh, 30_000);
+    return () => {
+      events.close();
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(timer);
+    };
   }, [clientControlOpen, clientControlForm.bookingId]);
 
-  async function fetchTodayShopifyOrders(identity?: { clientName?: string; email?: string; phone?: string; shopifyOrder?: string }) {
+  async function fetchTodayShopifyOrders(identity?: { clientName?: string; email?: string; phone?: string; shopifyOrder?: string }, background = false) {
+    if (background && paymentInFlight.current === paymentLookupSequence.current) return;
     const sequence = ++paymentLookupSequence.current;
+    paymentInFlight.current = sequence;
     const lookupBookingId = clientControlFormRef.current.bookingId;
-    setLoadingTodayOrders(true);
+    if (!background) setLoadingTodayOrders(true);
     try {
       const params = new URLSearchParams({
         mode: "client_orders",
@@ -2195,19 +2193,25 @@ export function AppointmentsBrowser({
           const res = await fetch(`/api/shopify-order-lookup?${params.toString()}`, { cache: "no-store" });
           const data = await res.json().catch(() => null);
           if (sequence !== paymentLookupSequence.current || clientControlFormRef.current.bookingId !== lookupBookingId) return;
-          if (res.ok && Array.isArray(data?.orders) && data.orders.length > 0) {
-            setTodayOrdersList(data.orders);
+          if (res.ok && Array.isArray(data?.orders)) {
+            if (!data.orders.length) {
+              lastLookupError = null;
+              break;
+            }
+            setTodayOrdersList(current => background && JSON.stringify(current) === JSON.stringify(data.orders) ? current : data.orders);
             setShopifyNoteFallbackToDeposit(false);
             return;
           }
+          lastLookupError = new Error("Ordini Shopify non disponibili");
         } catch (error) {
           lastLookupError = error;
         }
       }
 
+      if (background && lastLookupError) return;
       if (lastLookupError) console.error("Failed to fetch client's Shopify orders:", lastLookupError);
       if (sequence !== paymentLookupSequence.current || clientControlFormRef.current.bookingId !== lookupBookingId) return;
-      setTodayOrdersList([]);
+      setTodayOrdersList(current => current.length ? [] : current);
       const depositOrder = String(
         identity?.shopifyOrder || clientControlFormRef.current.shopifyOrder || "",
       ).trim().replace(/^#/, "");
@@ -2224,7 +2228,8 @@ export function AppointmentsBrowser({
         setShopifyNoteFallbackToDeposit(true);
       }
     } finally {
-      if (sequence === paymentLookupSequence.current && clientControlFormRef.current.bookingId === lookupBookingId) setLoadingTodayOrders(false);
+      if (paymentInFlight.current === sequence) paymentInFlight.current = null;
+      if (!background && sequence === paymentLookupSequence.current && clientControlFormRef.current.bookingId === lookupBookingId) setLoadingTodayOrders(false);
     }
   }
 
@@ -2532,7 +2537,6 @@ export function AppointmentsBrowser({
           salon: clientControlForm.salon,
           depositPaid: clientControlForm.depositPaid,
           paid: clientControlForm.paid,
-          instagramTag: clientControlForm.instagramTag,
           staffNames: selectedClientControlStaffNames(),
           checks: {
             notes: clientControlForm.notes,
@@ -2691,8 +2695,6 @@ export function AppointmentsBrowser({
             "phone",
           ]) ||
           "",
-        discoverySource: "",
-        discoveryOther: "",
         serviceTitle: booking.serviceTitle || "",
         depositPaid:
           booking.bookingStr && booking.priceAmount != null
@@ -2707,7 +2709,6 @@ export function AppointmentsBrowser({
         shopifyOrder: booking.bookingStr
           ? booking.bookingStr.replace(/^#/, "")
           : "",
-        instagramTag: "",
         customNoteText: [
           detectedServiceDetails.length ? `Servizi: ${detectedServiceDetails.join(", ")}` : "",
           inferredGrammi ? `Grammi: ${inferredGrammi}` : "",
@@ -2821,9 +2822,6 @@ export function AppointmentsBrowser({
             ? String(existingAnswers[CLIENT_CONTROL_FIELD_IDS.depositPaid])
             : current.depositPaid,
           shopifyOrder: String(existingAnswers[CLIENT_CONTROL_FIELD_IDS.shopifyOrder] || current.shopifyOrder || ""),
-          instagramTag: String(existingAnswers[CLIENT_CONTROL_FIELD_IDS.instagramTag] || ""),
-          discoverySource: String(existingAnswers[CLIENT_CONTROL_FIELD_IDS.discoverySource] || ""),
-          discoveryOther: String(existingAnswers[CLIENT_CONTROL_FIELD_IDS.discoveryOther] || ""),
           customNoteText: storedControlNote,
           notes: Boolean(existingAnswers[CLIENT_CONTROL_FIELD_IDS.notes]) || Boolean(officeNote),
           beforeMedia: Boolean(existingAnswers[CLIENT_CONTROL_FIELD_IDS.beforeMedia]),
@@ -2952,18 +2950,6 @@ export function AppointmentsBrowser({
       });
       return;
     }
-    if (
-      !saveAsDraft &&
-      formToSubmit.discoverySource === "Altro" &&
-      !formToSubmit.discoveryOther.trim()
-    ) {
-      setClientControlMessage({
-        type: "error",
-        text: "Scrivi come ci ha conosciuti la cliente oppure scegli un altro canale.",
-      });
-      return;
-    }
-
     setClientControlSubmitting(true);
     try {
       // A queued older draft must finish before the explicit confirmation.
@@ -3186,31 +3172,6 @@ export function AppointmentsBrowser({
     clientControlForm, selectedShopifyNoteOrder, manualPaymentMethod,
     selectedGrammi, customGrammiInput, selectedLunghezza, selectedFasce,
     customFasceInput, selectedAtteggiamento, extraNoteText, selectedServiceDetails]);
-
-  function updateClientControlCheck(
-    fieldKey: "notes" | "beforeMedia" | "afterMedia" | "products" | "review",
-    checked: boolean,
-  ) {
-    const nextForm = {
-      ...clientControlFormRef.current,
-      [fieldKey]: checked,
-    };
-    clientControlFormRef.current = nextForm;
-    setClientControlForm(nextForm);
-
-    scheduleClientControlDraft(nextForm);
-  }
-
-  function updateClientControlDiscovery(source: string, other?: string) {
-    const nextForm = {
-      ...clientControlFormRef.current,
-      discoverySource: source,
-      discoveryOther: source === "Altro" ? (other ?? clientControlFormRef.current.discoveryOther) : "",
-    };
-    clientControlFormRef.current = nextForm;
-    setClientControlForm(nextForm);
-    scheduleClientControlDraft(nextForm);
-  }
 
   function updateClientControlIdentity(
     field: "clientName" | "email" | "phone",
@@ -5224,12 +5185,11 @@ export function AppointmentsBrowser({
       {clientControlOpen ? (
         <div className="agenda-client fixed inset-0 z-[120] isolate bg-white text-[#171717]">
           <div
-            className="relative z-10 flex h-dvh w-full flex-col overflow-hidden bg-white"
+            className="client-scroll relative z-10 h-dvh w-full overflow-y-auto overscroll-contain"
             onBlurCapture={() => scheduleClientControlDraft(clientControlFormRef.current)}
           >
             {/* Scrollable Content */}
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white">
-              <div className="mx-auto w-full max-w-[1480px] space-y-3.5 px-4 py-3 sm:px-6 lg:px-8">
+              <div className="client-layout mx-auto w-full max-w-[1480px]">
               {clientControlLoadError && (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
                   <span>{clientControlLoadError}</span>
@@ -5238,16 +5198,14 @@ export function AppointmentsBrowser({
               )}
               {/* Riepilogo ordinato della card appuntamento (Compact Official View) */}
               <section className="agenda-summary overflow-hidden rounded-[22px] border border-[#DDE2E7] bg-white shadow-[0_8px_30px_rgba(15,23,42,0.06)]">
-                <div className="flex flex-col gap-2 border-b border-[#E5E7EB] bg-[#F8FAFC] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                  <div className="flex items-center gap-3">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#334155] text-white shadow-md">
-                      <CalendarCheck className="size-4" />
-                    </span>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[8px] font-semibold uppercase tracking-[0.24em] text-[#334155] bg-[#F8FAFC] border border-[#DDE2E7] px-2 py-0.5 rounded-md">
-                          Scheda cliente
-                        </span>
+                <div className="client-identity">
+                  <div className="client-profile">
+                    <div className="client-avatar" aria-hidden="true">
+                      {maskClientPrivacy || !clientControlForm.clientName ? <User className="size-6" /> : getInitials(clientControlForm.clientName)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-medium">Scheda cliente</span>
                         {clientControlBookingStatus ? (
                           <span
                             className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${["INIZIATO", "PAGATO"].includes(clientControlBookingStatus) ? "border-slate-200 bg-slate-100 text-slate-700" : appointmentStatusClasses[clientControlBookingStatus]}`}
@@ -5268,7 +5226,7 @@ export function AppointmentsBrowser({
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 self-start sm:self-auto">
+                  <div className="client-tools">
                     {Boolean(
                       (clientControlForm.salon || "").toLowerCase().includes("ufficio"),
                     ) ? (
@@ -5294,7 +5252,7 @@ export function AppointmentsBrowser({
                   </div>
                 </div>
 
-                <div className="grid gap-px bg-[#E5E7EB] sm:grid-cols-2 xl:grid-cols-4">
+                <div className="client-facts">
                   <div className="bg-white p-3.5">
                     <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-black/40">
                       <Clock3 className="size-4 text-[#334155]" />
@@ -5322,7 +5280,7 @@ export function AppointmentsBrowser({
                     <div className="flex items-center justify-between gap-2">
                       <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-black/40">
                         <User className="size-3.5 text-[#334155]" />
-                        Cliente e contatti
+                        Contatti
                       </p>
                       {canCorrectClientIdentity ? <button
                         type="button"
@@ -5336,21 +5294,18 @@ export function AppointmentsBrowser({
                         {editingClientIdentity ? "Chiudi" : "Correggi"}
                       </button> : null}
                     </div>
-                    <p className="mt-1 truncate text-xs font-semibold text-[#1F1F1F]">
-                      {maskClientPrivacy ? maskClientName(clientControlForm.clientName) : (clientControlForm.clientName || "Cliente non indicata")}
-                    </p>
                     <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-bold text-black/55">
                       <Phone className="size-3 shrink-0 text-[#334155]" />
-                      <span className="truncate">{maskClientPrivacy ? maskPhone(clientControlForm.phone) : (clientControlForm.phone || "Telefono non disponibile")}</span>
+                      <span className="break-all">{maskClientPrivacy ? maskPhone(clientControlForm.phone) : (clientControlForm.phone || "Telefono non disponibile")}</span>
                     </p>
                     <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-bold text-black/55">
                       <Mail className="size-3 shrink-0 text-[#334155]" />
-                      <span className="truncate">{maskClientPrivacy ? maskEmail(clientControlForm.email) : (clientControlForm.email || "Email non disponibile")}</span>
+                      <span className="break-all">{maskClientPrivacy ? maskEmail(clientControlForm.email) : (clientControlForm.email || "Email non disponibile")}</span>
                     </p>
                   </div>
 
                   {editingClientIdentity && canCorrectClientIdentity ? (
-                    <div id="client-control-identity-editor" className="order-last bg-[#F8FAFC] p-3.5 sm:col-span-2 xl:col-span-4">
+                    <div id="client-control-identity-editor" className="order-last bg-[#F8FAFC] p-3.5 sm:col-span-2 ">
                       <div className="flex flex-col gap-3 xl:flex-row xl:items-end">
                         <div className="grid min-w-0 flex-1 gap-2.5 sm:grid-cols-3">
                           <label className="block min-w-0">
@@ -5402,11 +5357,11 @@ export function AppointmentsBrowser({
                       <Sparkles className="size-3.5 text-[#334155]" />
                       Servizio
                     </p>
-                    <p className="mt-1 line-clamp-2 text-xs font-semibold uppercase leading-4 text-[#1F1F1F]">
+                    <p className="mt-1 text-sm font-semibold leading-snug text-[#1F1F1F]">
                       {clientControlForm.serviceTitle || "Servizio non indicato"}
                     </p>
                     <p className="mt-0.5 text-[11px] font-bold text-black/50">
-                      {clientControlBooking?.bookingType || "Prenotazione regolare"}
+                      {clientControlBooking?.bookingType === "store-no-checkout" ? "Senza checkout online" : clientControlBooking?.bookingType || "Prenotazione regolare"}
                     </p>
                     <p className="mt-1 text-xs font-semibold text-[#334155]">
                       {clientControlBooking
@@ -5445,9 +5400,9 @@ export function AppointmentsBrowser({
 
 
 
-              <div inert={!clientControlHistoryLoaded} className="space-y-3.5">
+              <div inert={!clientControlHistoryLoaded} className="client-work space-y-4">
               {/* Compact payment notice; history only opens on request. */}
-              <div className="sticky top-0 z-30 -mx-4 border-b border-neutral-100 bg-white px-4 py-1 shadow-[0_4px_12px_rgba(0,0,0,0.025)] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+              <div className="client-payments">
                 <AppointmentPaymentNotice
                   key={clientControlForm.bookingId || "client"}
                   payments={dayClientPayments}
@@ -5475,47 +5430,31 @@ export function AppointmentsBrowser({
                 </div>
 
                 {showShopifyOrdersPanel ? (
-                <AppointmentPaymentHistory onClose={() => { setShowShopifyOrdersPanel(false); setShowTodayOrdersDropdown(false); }}>
-                <div id="client-control-shopify-orders" className="space-y-4 border-t border-neutral-200 px-4 pb-5 pt-4 sm:px-5">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <p className="text-xs font-semibold text-[#1F1F1F]">Tutti i pagamenti della cliente</p>
-                      <p className="mt-0.5 text-[11px] font-semibold text-black/45">Seleziona l’ordine nel quale deve essere salvata la nota Shopify.</p>
+                <AppointmentPaymentHistory customer={maskClientPrivacy ? maskClientName(clientControlForm.clientName) : clientControlForm.clientName} onClose={() => { setShowShopifyOrdersPanel(false); setShowTodayOrdersDropdown(false); }}>
+                <div id="client-control-shopify-orders" className="space-y-4 p-4 sm:p-6">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#341d2b]" aria-live="polite">
+                        {loadingTodayOrders && !clientPaymentOrders.length ? "Ricerca ordini…" : `${clientPaymentOrders.length} ${clientPaymentOrders.length === 1 ? "ordine" : "ordini"}`}
+                      </p>
+                      <p className="mt-1 text-[13px] leading-snug text-[#695561]">Scegli l’ordine su cui salvare la nota Shopify.</p>
                     </div>
                     <button
                       type="button"
+                      disabled={loadingTodayOrders}
                       onClick={() => {
                         setShowTodayOrdersDropdown(true);
                         void fetchTodayShopifyOrders();
                       }}
-                      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#DDE2E7] bg-[#F8FAFC] px-4 text-[10px] font-semibold uppercase tracking-wider text-[#334155] transition hover:bg-[#F1F5F9] active:scale-[0.98]"
+                      className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-[#fff1f7] px-3 text-[13px] font-semibold text-[#85345c] hover:bg-[#fbe1ed] disabled:opacity-70"
                     >
-                      <RefreshCw className={`size-3.5 ${loadingTodayOrders ? "animate-spin" : ""}`} />
-                      <span>{loadingTodayOrders ? "Aggiornamento..." : `Aggiorna (${clientPaymentOrders.length})`}</span>
+                      <RefreshCw className={`size-4 ${loadingTodayOrders ? "motion-safe:animate-spin" : ""}`} />
+                      Aggiorna
                     </button>
                   </div>
-
-                {/* Elenco completo dei pagamenti della cliente */}
                 {showTodayOrdersDropdown && (
-                  <div
-                    id="client-control-shopify-order-history"
-                    className="rounded-2xl border border-[#DDE2E7] bg-[#F8FAFC] p-3.5 shadow-[0_12px_30px_rgba(15,23,42,0.08)]"
-                  >
-                    <div className="flex items-center justify-between border-b border-black/5 pb-3">
-                      <div>
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#334155]">
-                          Storico pagamenti
-                        </p>
-                        <p className="mt-0.5 text-[11px] font-semibold text-black/45">
-                          Dal più recente al più vecchio
-                        </p>
-                      </div>
-                      <span className="rounded-full bg-[#F8FAFC] px-3 py-1.5 text-[10px] font-semibold text-[#334155]">
-                        {clientPaymentOrders.length} {clientPaymentOrders.length === 1 ? "pagamento" : "pagamenti"}
-                      </span>
-                    </div>
-
-                    <div className="mt-3 max-h-80 space-y-2 overflow-y-auto pr-0.5">
+                  <div id="client-control-shopify-order-history" aria-busy={loadingTodayOrders}>
+                    <div className="space-y-3">
                       {loadingTodayOrders && clientPaymentOrders.length === 0 ? (
                         <div className="flex items-center justify-center gap-2 p-5 text-xs font-bold text-black/45">
                           <Loader2 className="size-4 animate-spin text-[#334155]" />
@@ -5529,10 +5468,10 @@ export function AppointmentsBrowser({
                           return (
                             <div
                               key={order.id || order.orderName}
-                              className={`flex flex-col gap-3 rounded-2xl border p-3 transition sm:flex-row sm:items-center ${
+                              className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:p-4 ${
                                 isSelected
                                   ? "border-emerald-300 bg-emerald-50 ring-1 ring-emerald-200"
-                                  : "border-black/5 bg-white hover:border-[#DDE2E7]"
+                                  : "border-[#ebdce5] bg-white hover:border-[#de9abb]"
                               }`}
                             >
                               <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${isPaid ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
@@ -5540,35 +5479,37 @@ export function AppointmentsBrowser({
                               </span>
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-sm font-semibold text-[#1F1F1F]">#{orderCode}</span>
-                                  <span className={`rounded-full px-2 py-1 text-[9px] font-semibold uppercase ${isPaid ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
+                                  <span className="break-all text-base font-bold text-[#281b24]">#{orderCode}</span>
+                                  <span className={`rounded-full px-2 py-1 text-[11px] font-semibold ${isPaid ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
                                     {isPaid ? "Pagato" : "Da verificare"}
                                   </span>
                                 </div>
-                                <p className="mt-1 truncate text-[11px] font-semibold text-black/50">
+                                <p className="mt-1 break-words text-[13px] leading-snug text-[#685a63]">
                                   {formatOrderDate(order.createdAt) || "Data non disponibile"}
                                   {order.serviceTitle ? ` · ${order.serviceTitle}` : ""}
                                 </p>
                               </div>
-                              <p className="shrink-0 text-lg font-semibold tabular-nums text-[#1F1F1F]">
+                              <p className="text-right text-base font-bold tabular-nums tracking-tight text-[#281b24] sm:text-xl">
                                 {formatMoney(order.totalPrice)}
                               </p>
                               <button
                                 type="button"
                                 onClick={() => selectShopifyOrderFromList(order, "second")}
-                                className={`inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl px-4 text-xs font-semibold transition active:scale-[0.98] ${
+                                aria-pressed={isSelected}
+                                aria-label={`${isSelected ? "Selezionato" : "Seleziona"} ordine #${orderCode}`}
+                                className={`col-span-full inline-flex min-h-11 items-center justify-center gap-1 rounded-xl px-4 text-sm font-semibold sm:col-span-1 ${
                                   isSelected
-                                    ? "bg-emerald-600 text-white"
-                                    : serviceDetailsStyles.softAction
+                                    ? "bg-emerald-800 text-white"
+                                    : "bg-[#f6bed9] text-[#39192b] hover:bg-[#efa9cb]"
                                 }`}
                               >
-                                {isSelected ? "Confermato per la nota ✓" : "Seleziona"}
+                                {isSelected ? <><Check size={16} /> Selezionato</> : "Seleziona"}
                               </button>
                             </div>
                           );
                         })
                       ) : (
-                        <p className="p-5 text-center text-xs font-semibold text-black/40">
+                        <p className="p-5 text-center text-sm font-medium text-[#685a63]">
                           Nessun pagamento trovato per questa cliente.
                         </p>
                       )}
@@ -5789,10 +5730,10 @@ export function AppointmentsBrowser({
               </div>
 
               {/* Collaboratrice */}
-              <div>
+              <div className="client-team">
                 <div className="relative block">
                   <span className="mb-1 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-black/50">
-                    <User className="size-3.5 text-[#334155]" /> COLLABORATRICE
+                    <User className="size-3.5 text-[#334155]" /> Collaboratrice
                   </span>
                   <button
                     type="button"
@@ -5854,9 +5795,9 @@ export function AppointmentsBrowser({
 
                   {/* Dropdown Popover */}
                   {isStaffDropdownOpen ? (
-                    <div className="absolute left-0 right-0 top-[102px] z-50 overflow-hidden rounded-2xl border border-[#DDE2E7] bg-white p-2.5 shadow-[0_18px_50px_rgba(58,30,44,0.18)]">
+                    <div className="mt-2 border-t border-[#eadde4] bg-white pt-3">
                       <p className="px-3 pb-2 pt-1 text-xs font-semibold text-slate-600">Personale · {clientControlForm.salon}</p>
-                      <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
                         {!filteredClientControlEmployees.length ? <p className="px-3 py-4 text-sm text-slate-500">Nessun collaboratore disponibile per questa sede.</p> : null}
                         {filteredClientControlEmployees.map((employee) => {
                           const selected = clientControlForm.staffIds.includes(employee.id);
@@ -6016,7 +5957,7 @@ export function AppointmentsBrowser({
                         <h3 id="service-details-heading" className="text-lg font-bold text-[#1E293B]">Dettagli del servizio</h3>
                       </div>
                       <p className="mt-0.5 text-xs font-bold text-black/50">
-                        Seleziona i dettagli: la nota si compone da sola.
+                        La nota si aggiorna con i servizi selezionati.
                       </p>
                     </div>
                   </div>
@@ -6027,13 +5968,6 @@ export function AppointmentsBrowser({
                 </div>
 
                 <WorkerServiceSections
-                  completionChecks={
-                    <ClientControlChecks
-                      values={clientControlForm}
-                      disabled={clientControlLoading || !clientControlHistoryLoaded || clientControlSubmitting}
-                      onChange={updateClientControlCheck}
-                    />
-                  }
                   key={clientControlForm.bookingId}
                   serviceDate={initialBookings.find(booking => booking.id === clientControlForm.bookingId)?.startDate}
                   officeNote={String(paradiseNotes[clientControlForm.bookingId || ""] || initialBookings.find(booking => booking.id === clientControlForm.bookingId)?.paradiseNote || "")}
@@ -6048,64 +5982,6 @@ export function AppointmentsBrowser({
                     notes: sections.some(section => section.services.length || section.details.length),
                   }))}
                 />
-                <div id="client-service-fields" className="grid min-w-0 gap-5 border-t border-[#E5E7EB] bg-[#FAFAFB] p-5 sm:p-6 md:grid-cols-2">
-                  <div className="min-w-0">
-                    <span className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#475569]">
-                      Come ci hai conosciuti?
-                    </span>
-                    <select
-                      value={clientControlForm.discoverySource}
-                      onChange={(event) => updateClientControlDiscovery(event.target.value)}
-                      className="h-12 w-full rounded-xl border-2 border-[#DDE2E7] bg-white px-4 text-sm font-semibold text-[#334155] outline-none transition focus:border-[#334155] focus:ring-2 focus:ring-[#334155]/20"
-                      aria-label="Come ci hai conosciuti"
-                    >
-                      <option value="">Seleziona un canale</option>
-                      {CLIENT_CONTROL_DISCOVERY_OPTIONS.map((source) => (
-                        <option key={source} value={source}>{source}</option>
-                      ))}
-                    </select>
-                    {clientControlForm.discoverySource === "Altro" ? (
-                      <label className="mt-3 block">
-                        <span className="sr-only">Scrivi come ci hai conosciuti</span>
-                        <input
-                          type="text"
-                          value={clientControlForm.discoveryOther}
-                          onChange={(event) => updateClientControlDiscovery("Altro", event.target.value)}
-                          placeholder="Scrivi qui, per esempio Instagram o passaparola"
-                          className="h-11 w-full rounded-xl border-2 border-[#334155] bg-white px-3 text-sm font-bold text-[#1F1F1F] outline-none placeholder:text-black/35 focus:ring-2 focus:ring-[#334155]/20"
-                        />
-                      </label>
-                    ) : null}
-                  </div>
-
-                  <div className="min-w-0">
-                    <div>
-                      <label htmlFor="client-control-instagram" className="mb-3 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#475569]">Instagram cliente <span className="text-[10px] font-normal normal-case tracking-normal text-slate-500">Facoltativo</span></label>
-                      <label className="flex h-12 items-center gap-3 rounded-xl border-2 border-[#DDE2E7] bg-white px-3.5 transition focus-within:border-[#334155] focus-within:ring-2 focus-within:ring-[#334155]/25">
-                        <Instagram className="size-5 shrink-0 text-[#334155]" strokeWidth={2.5} />
-                        <span className="min-w-0 flex-1">
-                          <input
-                            type="text"
-                            id="client-control-instagram"
-                            aria-label="Instagram cliente"
-                            value={clientControlForm.instagramTag}
-                            onChange={(event) =>
-                              setClientControlForm((prev) => ({
-                                ...prev,
-                                instagramTag: event.target.value,
-                              }))
-                            }
-                            placeholder="@usercliente"
-                            className="h-8 w-full border-0 bg-transparent p-0 text-sm font-semibold leading-none text-[#334155] outline-none placeholder:font-normal placeholder:text-slate-400"
-                          />
-                        </span>
-                      </label>
-
-
-                    </div>
-                  </div>
-
-                </div>
               </section>
 
               {clientControlMessage ? (
@@ -6113,10 +5989,9 @@ export function AppointmentsBrowser({
               ) : null}
               </div>
               </div>
-            </div>
 
             {/* Footer Actions */}
-            <div className="shrink-0 border-t border-neutral-200 bg-white px-5 py-4 shadow-[0_-8px_24px_rgba(17,17,17,0.04)] sm:px-8 lg:px-14">
+            <div className="client-actions shrink-0 border-t border-neutral-200 bg-white px-5 py-4 shadow-[0_-8px_24px_rgba(17,17,17,0.04)] sm:px-8 lg:px-14">
               <div className="mx-auto flex w-full max-w-[1480px] flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
@@ -7048,10 +6923,7 @@ export function AppointmentsBrowser({
               </div>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-lg font-bold capitalize tracking-tight text-[#2B2429]">{agendaDateHeading}</h2>
-                <div className="flex gap-1" role="group" aria-label="Scorri le colonne">
-                  <button type="button" aria-label="Scorri a sinistra" onClick={() => scrollAppointmentBoard("left")} className="grid size-10 place-items-center rounded-lg border border-[#DAD6D3] text-[#4B4248] hover:bg-[#F7F5F4]"><ChevronLeft className="size-4" /></button>
-                  <button type="button" aria-label="Scorri a destra" onClick={() => scrollAppointmentBoard("right")} className="grid size-10 place-items-center rounded-lg border border-[#DAD6D3] text-[#4B4248] hover:bg-[#F7F5F4]"><ChevronRight className="size-4" /></button>
-                </div>
+
               </div>
             </div>
           ) : null}
@@ -7135,11 +7007,11 @@ export function AppointmentsBrowser({
                   className={`appointments-board-scroll overflow-hidden ${repubblicaBoard ? "px-1 pb-4 sm:px-0" : "bg-[#FBFAFB] p-3 sm:p-5"}`}
                 >
                   <span className="sr-only">Carico il personale del {boardSalonName}…</span>
-                  <div aria-hidden="true" className="flex min-h-[520px] min-w-max items-stretch gap-4">
+                  <div aria-hidden="true" className={repubblicaBoard ? "agenda-flow" : "flex min-h-[520px] min-w-max items-stretch gap-4"}>
                     {[0, 1, 2].map((column) => (
                       <div
                         key={column}
-                        className={`appointments-board-column flex shrink-0 flex-col border p-3 ${repubblicaBoard ? "w-[min(18.5rem,calc(100vw-3rem))] rounded-[19px] border-[#E7DFE2] bg-white/60" : "w-[294px] rounded-[22px] border-[#E2E4E8] bg-[#F5F6F8]"}`}
+                        className={`appointments-board-column flex shrink-0 flex-col border p-3 ${repubblicaBoard ? "min-w-0 rounded-[19px] border-[#E7DFE2] bg-white/60" : "w-[294px] rounded-[22px] border-[#E2E4E8] bg-[#F5F6F8]"}`}
                       >
                         <div className="appointments-board-worker mb-3 rounded-2xl bg-white px-3 py-3">
                           <div className="flex items-center gap-3">
@@ -7165,11 +7037,11 @@ export function AppointmentsBrowser({
               ) : visibleAppointmentBoardColumns.length ? (
                 <div
                   ref={boardScrollContainerRef}
-                  className={`appointments-board-scroll overflow-x-auto scroll-smooth ${repubblicaBoard ? "px-1 pb-4 sm:px-0" : "bg-[#FBFAFB] p-3 sm:p-5"}`}
+                  className={`appointments-board-scroll ${repubblicaBoard ? "px-1 pb-4 sm:px-0" : "overflow-x-auto scroll-smooth bg-[#FBFAFB] p-3 sm:p-5"}`}
                   tabIndex={0}
                   aria-label="Colonne degli appuntamenti"
                 >
-                  <div className="flex min-h-[520px] min-w-max items-stretch gap-4">
+                  <div className={repubblicaBoard ? "agenda-flow" : "flex min-h-[520px] min-w-max items-stretch gap-4"}>
                     {visibleAppointmentBoardColumns.map((column) => (
                       <article
                         key={column.id}
@@ -7208,7 +7080,7 @@ export function AppointmentsBrowser({
                           setDraggedBoardBookingId(null);
                           if (column.id !== "unassigned") void moveBoardBooking(bookingId, column.id);
                         }}
-                        className={`appointments-board-column flex shrink-0 flex-col border p-3 transition ${repubblicaBoard ? "w-[min(18.5rem,calc(100vw-3rem))] rounded-[19px]" : "w-[294px] rounded-[22px]"} ${
+                        className={`appointments-board-column flex shrink-0 flex-col border p-3 transition ${repubblicaBoard ? "min-w-0 rounded-[19px]" : "w-[294px] rounded-[22px]"} ${
                           boardDropTargetId === column.id
                             ? "border-[#7CB5F5] bg-[#EDF6FF] ring-2 ring-[#4C9AFF] ring-offset-2"
                             : boardWorkerDropTarget?.id === column.id
@@ -7271,7 +7143,7 @@ export function AppointmentsBrowser({
                           </div>
                         </header>
 
-                        <div className="flex-1 space-y-2.5">
+                        <div className={repubblicaBoard ? "agenda-visits" : "flex-1 space-y-2.5"}>
                           {column.bookings.length ? column.bookings.map((booking, bookingIndex) => {
                             const visit = visitsByBooking.get(booking.id) || [booking];
                             if (column.bookings.slice(0, bookingIndex).some(previous => visit.some(item => item.id === previous.id))) return null;
@@ -7325,7 +7197,7 @@ export function AppointmentsBrowser({
                                   void openClientControlForBooking(booking, undefined, false, column);
                                 }}
                                 onKeyDown={(event) => {
-                                  if (event.key === "Enter" || event.key === " ") {
+                                  if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
                                     event.preventDefault();
                                     void openClientControlForBooking(booking, undefined, false, column);
                                   }
@@ -7368,7 +7240,7 @@ export function AppointmentsBrowser({
                                 } ${overlaps ? "ring-2 ring-inset ring-[#287D75]" : ""}`}
                               >
                                 {overlaps ? <span id={`overlap-${column.id}-${booking.id}`} className="sr-only">Appuntamenti in contemporanea</span> : null}
-                                <div className="flex items-start justify-between gap-2">
+                                <div className="visit-time flex items-start justify-between gap-2">
                                   {repubblicaBoard ? (
                                     <div className="min-w-0">
                                       <p className="text-base font-semibold leading-tight tracking-tight tabular-nums text-[#241D21]">{formatTime(visit[0].startDate)} – {formatTime(visitEnd)}</p>
@@ -7438,8 +7310,8 @@ export function AppointmentsBrowser({
                                     </button> : null}
                                   </div>
                                 </div>
-                                <p className={`mt-3 truncate text-[#241D21] ${repubblicaBoard ? "text-[15px] font-semibold leading-tight" : "text-sm font-black"}`} title={booking.customerName}>{booking.customerName}</p>
-                                {visit.length > 1 ? <div className="mt-2 space-y-2" aria-label={`Servizi della visita di ${booking.customerName}`}>
+                                <p className={`visit-name mt-3 text-[#241D21] ${repubblicaBoard ? "text-[17px] font-bold leading-tight" : "truncate text-sm font-black"}`} title={booking.customerName}>{booking.customerName}</p>
+                                {visit.length > 1 ? <div className="visit-services mt-2 space-y-2" aria-label={`Servizi della visita di ${booking.customerName}`}>
                                   <p className="text-xs font-semibold text-[#97335d]">Unica visita · {visit.length} servizi</p>
                                   {visit.map(service => <div key={service.id} className="rounded-lg border border-[#E2CED8] bg-white p-2">
                                     <button type="button" disabled={isArrivalOnly} className="block w-full text-left text-xs text-[#352a33]" onPointerDown={event => event.stopPropagation()} onClick={event => {event.stopPropagation(); void openClientControlForBooking(service, undefined, false);}} onKeyDown={event => event.stopPropagation()}>
@@ -7449,7 +7321,7 @@ export function AppointmentsBrowser({
                                     </button>
                                     {renderMarkArrived(service)}
                                   </div>)}
-                                </div> : <p className={`mt-1 line-clamp-2 leading-snug text-[#6F6269] ${repubblicaBoard ? "text-xs font-medium" : "text-[10px] font-bold"}`}>{booking.serviceTitle}</p>}
+                                </div> : <p className={`visit-service mt-1 leading-snug text-[#6F6269] ${repubblicaBoard ? "text-sm font-medium" : "line-clamp-2 text-[10px] font-bold"}`}>{booking.serviceTitle}</p>}
                                 {visit.length === 1 ? renderArrivalTiming(booking) : null}
                                 {visit.length === 1 ? renderMarkArrived(booking) : null}
                                 {paradiseNote || canManageParadiseNotes ? (
@@ -8991,23 +8863,6 @@ export function AppointmentsBrowser({
                       placeholder="Importato dal 2° ordine"
                     />
                   </label>
-                  <label className="flex h-12 items-center gap-3 rounded-2xl border-2 border-[#D96B94] bg-[#FFF0F6] px-4 shadow-[0_3px_10px_rgba(184,61,127,0.10)] transition focus-within:border-[#A52E6B] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#D96B94]/25">
-                    <Instagram className="size-5 shrink-0 text-[#C93F83]" strokeWidth={2.5} />
-                    <span className="min-w-0 flex-1">
-                      <input
-                        aria-label="Instagram cliente"
-                        value={clientControlForm.instagramTag}
-                        onChange={(event) =>
-                          setClientControlForm((prev) => ({
-                            ...prev,
-                            instagramTag: event.target.value,
-                          }))
-                        }
-                        className="h-8 w-full border-0 bg-transparent p-0 text-base font-black leading-none text-[#7D2154] outline-none placeholder:font-black placeholder:text-[#9B3668] placeholder:opacity-100"
-                        placeholder="@usercliente"
-                      />
-                    </span>
-                  </label>
                   <label className="block md:col-span-2">
                     <span className="text-[10px] font-black uppercase tracking-[0.18em] text-black/40">
                       Testo nota Shopify
@@ -9067,33 +8922,6 @@ export function AppointmentsBrowser({
                       </p>
                     )}
                   </div>
-                </div>
-
-                <div className="mt-5 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                  {[
-                    ["beforeMedia", "Prima foto/video"],
-                    ["afterMedia", "Dopo foto/video"],
-                    ["products", "Prodotti"],
-                    ["review", "Recensione"],
-                  ].map(([fieldKey, fieldLabel]) => (
-                    <label
-                      key={fieldKey}
-                      className="flex min-h-12 cursor-pointer items-center gap-2 rounded-2xl border border-black/10 bg-white px-3 text-xs font-black text-black/60 hover:bg-black/[0.01]"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={Boolean((clientControlForm as any)[fieldKey])}
-                        onChange={(event) =>
-                          setClientControlForm((prev) => ({
-                            ...prev,
-                            [fieldKey]: event.target.checked,
-                          }))
-                        }
-                        className="size-4 accent-[#E88AC5]"
-                      />
-                      <span>{fieldLabel}</span>
-                    </label>
-                  ))}
                 </div>
 
                 {clientControlMessageForView ? (

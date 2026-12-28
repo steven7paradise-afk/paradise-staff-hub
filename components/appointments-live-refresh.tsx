@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
+import { scheduleAgendaRefresh } from "@/lib/agenda-idle-refresh";
 import { useRouter } from "next/navigation";
 
 export function AppointmentsLiveRefresh({
@@ -26,7 +27,7 @@ export function AppointmentsLiveRefresh({
   const lastRequested = useRef<{ fromRevision: string; toRevision: string } | null>(null);
   const enabled = revision !== null;
   const receiveRevision = useEffectEvent((incoming: string) => {
-    setNextRevision(incoming === revision ? null : incoming);
+    setNextRevision(incoming === revision && !refreshing ? null : incoming);
   });
   const updateRoster = useEffectEvent((rosterRevision: string) => {
     onRosterChange?.(rosterRevision);
@@ -73,23 +74,13 @@ export function AppointmentsLiveRefresh({
     if (!revision || paused || refreshing || !nextRevision || nextRevision === revision || acknowledgedRevisions?.has(nextRevision)) return;
     if (lastRequested.current?.fromRevision === revision &&
         lastRequested.current.toRevision === nextRevision) return;
-    let timer: number | undefined;
-    const refreshIfVisible = () => {
-      if (document.hidden) return;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (document.hidden) return;
-        lastRequested.current = { fromRevision: revision, toRevision: nextRevision };
-        startTransition(() => router.refresh());
-      }, 250);
-    };
-
-    refreshIfVisible();
-    document.addEventListener("visibilitychange", refreshIfVisible);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", refreshIfVisible);
-    };
+    return scheduleAgendaRefresh(() => {
+      // Consume this event once. A newer server snapshot must not trigger
+      // another request for the previous event.
+      lastRequested.current = { fromRevision: revision, toRevision: nextRevision };
+      setNextRevision(current => current === nextRevision ? null : current);
+      startTransition(() => router.refresh());
+    });
   }, [acknowledgedRevisions, nextRevision, paused, refreshing, revision, router, startTransition]);
 
   return null;
