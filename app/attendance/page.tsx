@@ -30,14 +30,12 @@ export default async function AttendancePage() {
   ]);
 
   return (
-    <AppShell title="Timbrature" subtitle="Registro ufficiale delle presenze salvate dai tablet autorizzati.">
-      <div className="administrative-night-page">
+    <AppShell title="Timbrature" role={session.user.role} hideHeader transparentMain>
       <AttendanceManager
         readOnly={!canEditAttendance}
         workers={workers.map((worker) => ({ id: worker.id, name: worker.name, location: worker.location?.name ?? "Nessun salone", photoUrl: worker.photo_url }))}
         initialDay={day}
       />
-      </div>
     </AppShell>
   );
 }

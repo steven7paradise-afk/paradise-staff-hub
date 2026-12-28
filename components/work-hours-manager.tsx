@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
-import { CalendarDays, Download, RefreshCw, Save, Search, UserRound, Clock, CalendarCheck, ShieldAlert, Award, Check } from "lucide-react";
-import { Badge, Button, Card, Field } from "@/components/ui";
-import { resolveDrivePhotoUrl } from "@/lib/photo-url";
+import { CalendarDays, Download, RefreshCw, Search, Clock, CalendarCheck, ShieldAlert, Award, ChevronLeft, ChevronRight, LayoutGrid, List, MapPin } from "lucide-react";
+import { Avatar } from "./staff-avatar";
+import team from "./team.module.css";
+import shared from "./attendance.module.css";
+import ui from "./work-hours.module.css";
 import { visibleWorkHoursWorkers } from "@/lib/work-hours-visibility";
 
 type Worker = {
@@ -78,15 +80,8 @@ function getAbsenceLabel(record?: Omit<WorkRecord, "userId" | "date"> & { schedu
   return "-";
 }
 
-function getAbsenceClass(label: string) {
-  if (label === "Permesso") return "bg-amber-50 text-amber-800 border-amber-200";
-  if (label === "Ferie") return "bg-sky-50 text-sky-800 border-sky-200";
-  if (label === "Chiusura salone · ferie pagate") return "bg-violet-50 text-violet-800 border-violet-200";
-  if (label === "Riposo") return "bg-emerald-50 text-emerald-800 border-emerald-200";
-  if (label === "Malattia giustificata") return "bg-emerald-50 text-emerald-800 border-emerald-200";
-  if (label === "Malattia non giustificata") return "bg-rose-50 text-rose-800 border-rose-200";
-  if (label === "Altro") return "bg-neutral-100 text-neutral-700 border-neutral-200";
-  return "text-black/35";
+function hours(value: number) {
+  return value.toLocaleString("it-IT", { maximumFractionDigits: 2 }) + " h";
 }
 
 export function WorkHoursManager({
@@ -157,48 +152,63 @@ export function WorkHoursManager({
     return { worked, due };
   }, [records, selectedWorkerId]);
 
+  const request = useRef(0);
+  const [loadError,setLoadError] = useState(false);
   const loadRecords = useCallback(async (showLoader = true) => {
-    if (showLoader) setLoadingRecords(true);
-    const response = await fetch(`/api/work-hours?year=${year}&month=${month}`, {
-      cache: "no-store",
-      headers: { "Cache-Control": "no-store" },
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      setMessage(data.error ?? "Ore non caricate.");
+    if (!showLoader && focusedInputRef.current) return;
+    const id = ++request.current;
+    try {
+      if (showLoader) setLoadingRecords(true);
+      const response = await fetch(`/api/work-hours?year=${year}&month=${month}`, {
+        cache: "no-store",
+        headers: { "Cache-Control": "no-store" },
+      });
+      const data = await response.json();
+      if (id !== request.current || (!showLoader && focusedInputRef.current)) return;
+      if (!response.ok) {
+        setLoadError(true);
+        setMessage(data.error ?? "Ore non caricate.");
+        setLoadingRecords(false);
+        return;
+      }
+      const payload = data as { records?: WorkRecord[]; workedUserIds?: string[] };
+      const loadedRecords = Array.isArray(data) ? data as WorkRecord[] : payload.records ?? [];
+      const map: Record<string, Omit<WorkRecord, "userId" | "date"> & { scheduledHours: number }> = {};
+      loadedRecords.forEach((record) => {
+        map[`${record.userId}-${record.date.slice(0, 10)}`] = {
+          hours: record.hours,
+          note: record.note,
+          paidBreak: record.paidBreak,
+          manualOverride: record.manualOverride,
+          grossHours: record.grossHours,
+          breakHours: record.breakHours,
+          netHours: record.netHours,
+          firstEntry: record.firstEntry,
+          lastExit: record.lastExit,
+          scheduledHours: record.scheduledHours ?? 0,
+          plannedStart: record.plannedStart ?? null,
+          plannedEnd: record.plannedEnd ?? null,
+          categoryCode: record.categoryCode ?? null,
+          categoryName: record.categoryName ?? null,
+          workedHours: record.workedHours ?? 0,
+          paidAbsenceHours: record.paidAbsenceHours ?? 0,
+          paidAbsenceKind: record.paidAbsenceKind ?? null,
+          leaveType: record.leaveType ?? null,
+          medicalCode: record.medicalCode ?? null,
+          sicknessUnjustified: record.sicknessUnjustified ?? false,
+        };
+      });
+      setLoadError(false);
+      setRecords(map);
+      setWorkedUserIds(Array.isArray(payload.workedUserIds) ? payload.workedUserIds : []);
       setLoadingRecords(false);
-      return;
+    } catch {
+      if (id === request.current) {
+        setLoadingRecords(false);
+        setLoadError(true);
+        setMessage("Impossibile aggiornare il registro. Riprova.");
+      }
     }
-    const payload = data as { records?: WorkRecord[]; workedUserIds?: string[] };
-    const loadedRecords = Array.isArray(data) ? data as WorkRecord[] : payload.records ?? [];
-    const map: Record<string, Omit<WorkRecord, "userId" | "date"> & { scheduledHours: number }> = {};
-    loadedRecords.forEach((record) => {
-      map[`${record.userId}-${record.date.slice(0, 10)}`] = {
-        hours: record.hours,
-        note: record.note,
-        paidBreak: record.paidBreak,
-        manualOverride: record.manualOverride,
-        grossHours: record.grossHours,
-        breakHours: record.breakHours,
-        netHours: record.netHours,
-        firstEntry: record.firstEntry,
-        lastExit: record.lastExit,
-        scheduledHours: record.scheduledHours ?? 0,
-        plannedStart: record.plannedStart ?? null,
-        plannedEnd: record.plannedEnd ?? null,
-        categoryCode: record.categoryCode ?? null,
-        categoryName: record.categoryName ?? null,
-        workedHours: record.workedHours ?? 0,
-        paidAbsenceHours: record.paidAbsenceHours ?? 0,
-        paidAbsenceKind: record.paidAbsenceKind ?? null,
-        leaveType: record.leaveType ?? null,
-        medicalCode: record.medicalCode ?? null,
-        sicknessUnjustified: record.sicknessUnjustified ?? false,
-      };
-    });
-    setRecords(map);
-    setWorkedUserIds(Array.isArray(payload.workedUserIds) ? payload.workedUserIds : []);
-    setLoadingRecords(false);
   }, [month, year]);
 
   // Calculate statistics (Worked, Due, Missing, Overtime)
@@ -216,7 +226,7 @@ export function WorkHoursManager({
 
       worked += hours;
       actualWorked += record?.workedHours ?? 0;
-      paidAbsence += Math.max(0, hours - (record?.workedHours ?? 0));
+      paidAbsence += record?.paidAbsenceHours ?? 0;
       due += scheduled;
     });
 
@@ -233,9 +243,11 @@ export function WorkHoursManager({
     };
   }, [days, records, selectedWorkerId]);
 
-  const totalHours = stats.worked;
+  const [cards, setCards] = useState(false);
 
+  const currentLoader = useRef(loadRecords);
   useEffect(() => {
+    currentLoader.current = loadRecords;
     void loadRecords();
   }, [loadRecords]);
 
@@ -332,51 +344,57 @@ export function WorkHoursManager({
     const recordKey = `${selectedWorkerId}-${dateKey(day)}`;
     const record = updatedRecord || (records[recordKey] ?? emptyRecord());
     setSavingKey(recordKey);
-    setMessage("");
-    const response = await fetch("/api/work-hours", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: selectedWorkerId, date: day.toISOString(), hours: Number(record.hours) || 0, note: record.note, paidBreak: record.paidBreak, manualOverride: record.manualOverride }),
-    });
-    const data = await response.json();
-    setSavingKey("");
-    if (!response.ok) {
-      setMessage(data.error ?? "Ore non salvate.");
-      return;
-    }
-    setRecords((current) => {
-      const existing = current[recordKey];
-      const isHoursFocused = focusedInputRef.current?.recordKey === recordKey && focusedInputRef.current?.field === "hours";
-      const isNoteFocused = focusedInputRef.current?.recordKey === recordKey && focusedInputRef.current?.field === "note";
+    try {
+      setMessage("");
+      const response = await fetch("/api/work-hours", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: selectedWorkerId, date: day.toISOString(), hours: Number(record.hours) || 0, note: record.note, paidBreak: record.paidBreak, manualOverride: record.manualOverride }),
+      });
+      const data = await response.json();
+      setSavingKey("");
+      if (currentLoader.current !== loadRecords) return;
+      if (!response.ok) {
+        setMessage(data.error ?? "Ore non salvate.");
+        return;
+      }
+      setRecords((current) => {
+        const existing = current[recordKey];
+        const isHoursFocused = focusedInputRef.current?.recordKey === recordKey && focusedInputRef.current?.field === "hours";
+        const isNoteFocused = focusedInputRef.current?.recordKey === recordKey && focusedInputRef.current?.field === "note";
 
-      return {
-        ...current,
-        [recordKey]: {
-          ...record,
-          hours: isHoursFocused ? (existing?.hours ?? data.hours) : data.hours,
-          note: isNoteFocused ? (existing?.note ?? data.note) : data.note,
-          grossHours: data.grossHours,
-          breakHours: data.breakHours,
-          netHours: data.netHours,
-          firstEntry: data.firstEntry,
-          lastExit: data.lastExit,
-          paidBreak: data.paidBreak,
-          manualOverride: data.manualOverride,
-          plannedStart: data.plannedStart ?? record.plannedStart,
-          plannedEnd: data.plannedEnd ?? record.plannedEnd,
-          categoryCode: data.categoryCode ?? record.categoryCode,
-          categoryName: data.categoryName ?? record.categoryName,
-          workedHours: data.workedHours ?? record.workedHours,
-          paidAbsenceHours: data.paidAbsenceHours ?? record.paidAbsenceHours,
-          paidAbsenceKind: data.paidAbsenceKind ?? record.paidAbsenceKind,
-          leaveType: data.leaveType ?? record.leaveType,
-          medicalCode: data.medicalCode ?? record.medicalCode,
-          sicknessUnjustified: data.sicknessUnjustified ?? record.sicknessUnjustified,
-        },
-      };
-    });
-    setMessage("Ore aggiornate.");
-    void loadRecords(false);
+        return {
+          ...current,
+          [recordKey]: {
+            ...record,
+            hours: isHoursFocused ? (existing?.hours ?? data.hours) : data.hours,
+            note: isNoteFocused ? (existing?.note ?? data.note) : data.note,
+            grossHours: data.grossHours,
+            breakHours: data.breakHours,
+            netHours: data.netHours,
+            firstEntry: data.firstEntry,
+            lastExit: data.lastExit,
+            paidBreak: data.paidBreak,
+            manualOverride: data.manualOverride,
+            plannedStart: data.plannedStart ?? record.plannedStart,
+            plannedEnd: data.plannedEnd ?? record.plannedEnd,
+            categoryCode: data.categoryCode ?? record.categoryCode,
+            categoryName: data.categoryName ?? record.categoryName,
+            workedHours: data.workedHours ?? record.workedHours,
+            paidAbsenceHours: data.paidAbsenceHours ?? record.paidAbsenceHours,
+            paidAbsenceKind: data.paidAbsenceKind ?? record.paidAbsenceKind,
+            leaveType: data.leaveType ?? record.leaveType,
+            medicalCode: data.medicalCode ?? record.medicalCode,
+            sicknessUnjustified: data.sicknessUnjustified ?? record.sicknessUnjustified,
+          },
+        };
+      });
+      setMessage("Ore aggiornate.");
+      void loadRecords(false);
+    } catch {
+      setSavingKey("");
+      setMessage("Salvataggio non confermato. Aggiorna il registro per verificare.");
+    }
   }
 
   const handleCheckboxChange = async (day: Date, key: "paidBreak" | "manualOverride", checked: boolean) => {
@@ -583,507 +601,137 @@ export function WorkHoursManager({
     await exportPdf([selectedWorker], `Ore-${filenameName}-${monthNames[month]}-${year}.pdf`);
   }
 
-  return (
-    <div className="flex flex-col gap-6 animate-fade-in">
-      {/* Top Selector Panel */}
-      <Card className="p-5 border border-black/5 bg-white/80 dark:bg-neutral-900/80 shadow-md backdrop-blur-md">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-black/5 dark:border-white/5 pb-4">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-black/40 dark:text-white/40">Seleziona Personale</p>
-              <p className="text-xs text-black/50 dark:text-white/40 mt-1">Filtra per salone o cerca per nome per visualizzare e modificare le ore.</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Location Selector */}
-              <select
-                className="min-h-10 rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-neutral-800 px-3 text-xs font-semibold outline-none focus:border-paradise-pink dark:text-white"
-                value={locationFilter}
-                onChange={(event) => setLocationFilter(event.target.value)}
-              >
-                {locationOptions.map((location) => (
-                  <option key={location} value={location} className="dark:bg-[#201F24] dark:text-white">{location}</option>
-                ))}
-              </select>
-              {/* Search Bar */}
-              <div className="flex items-center gap-2 rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-neutral-800 px-3 h-10 w-48 sm:w-64">
-                <Search className="size-3.5 text-black/40 dark:text-white/40" />
-                <input
-                  className="flex-1 bg-transparent text-xs outline-none dark:text-white"
-                  placeholder="Cerca lavoratore..."
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </div>
-            </div>
-          </div>
+  function moveMonth(delta: number) {
+    const next = new Date(year, month + delta, 1);
+    setYear(next.getFullYear());
+    setMonth(next.getMonth());
+    setMessage("");
+  }
 
-          {/* Horizontal Scrolling Worker List */}
-          <div className="flex items-center gap-4 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-neutral-200 dark:scrollbar-thumb-neutral-800">
-            {filteredWorkers.length === 0 ? (
-              <p className="text-xs text-black/45 dark:text-white/45 py-2">Nessun lavoratore corrisponde ai filtri.</p>
-            ) : (
-              filteredWorkers.map((worker) => {
-                const isSelected = selectedWorkerId === worker.id;
-                return (
-                  <button
-                    key={worker.id}
-                    onClick={() => setSelectedWorkerId(worker.id)}
-                    className="flex flex-col items-center gap-1.5 shrink-0 group focus:outline-none py-1"
-                  >
-                    <div className={`relative size-14 rounded-full p-0.5 border-2 transition ${isSelected ? "border-paradise-pink scale-105" : "border-transparent group-hover:border-black/10 dark:group-hover:border-white/10"}`}>
-                      {worker.photoUrl ? (
-                        <img
-                          src={resolveDrivePhotoUrl(worker.photoUrl)}
-                          alt={worker.name}
-                          className="size-full rounded-full object-cover shadow-sm bg-neutral-100"
-                        />
-                      ) : (
-                        <div className="size-full rounded-full bg-paradise-noir dark:bg-white/15 text-white dark:text-white/80 grid place-items-center font-bold text-sm shadow-sm">
-                          {worker.name.charAt(0).toUpperCase()}
-                        </div>
-                      )}
-                      {isSelected && (
-                        <div className="absolute -bottom-1 -right-1 size-5 rounded-full bg-paradise-pink border-2 border-white dark:border-neutral-900 grid place-items-center shadow-sm">
-                          <Check className="size-3 text-white stroke-[3px]" />
-                        </div>
-                      )}
-                    </div>
-                    <span className={`text-[10px] font-bold tracking-tight max-w-[75px] truncate text-center ${isSelected ? "text-paradise-pink" : "text-black/60 dark:text-white/60 group-hover:text-black dark:group-hover:text-white"}`}>
-                      {worker.name.split(" ")[0]}
-                    </span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      </Card>
+  const unavailable = loadingRecords || loadError;
+  const disabled = unavailable || exporting || !!savingKey;
+  const summary = [
+    ["Riconosciute", stats.worked, Clock],
+    ["Dovute", stats.due, CalendarCheck],
+    ["Mancanti", stats.missing, ShieldAlert],
+    ["Straordinari", stats.overtime, Award],
+  ] as const;
 
-      <Card className="p-0 border border-black/5 bg-white/90 dark:bg-neutral-900/95 shadow-lg backdrop-blur-md overflow-hidden">
-        {/* Header con Info Lavoratore */}
-        <div className="border-b border-black/5 dark:border-white/5 p-6 bg-gradient-to-r from-paradise-softPink/15 via-transparent to-transparent">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-paradise-pink dark:text-paradise-pink/80">Gestione Ore Lavorate</p>
-              <h2 className="mt-1.5 text-2xl font-bold tracking-tight">{selectedWorker?.name ?? "Seleziona lavoratore"}</h2>
-              <p className="text-xs text-black/45 dark:text-white/45">{selectedWorker?.email} &bull; {selectedWorker?.location}</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="soft"
-                className="h-10 text-xs px-4"
-                onClick={() => void loadRecords(true)}
-                disabled={loadingRecords}
-              >
-                <RefreshCw className={`size-3.5 ${loadingRecords ? "animate-spin" : ""}`} />
-                Aggiorna
-              </Button>
-              <Button variant="soft" className="h-10 text-xs px-4" onClick={exportSelectedPdf} disabled={exporting || !selectedWorker}>
-                <Download className="size-3.5" />
-                PDF Lavoratore
-              </Button>
-              <Button className="h-10 text-xs px-4" onClick={exportAllPdf} disabled={exporting || visibleWorkers.length === 0}>
-                <Download className="size-3.5" />
-                {exporting ? "Generando..." : locationFilter === "Tutti i saloni" ? "PDF Tutti Saloni" : "PDF Salone"}
-              </Button>
-            </div>
-          </div>
+  function renderDay(day: Date) {
+    const recordKey = selectedWorkerId+"-"+dateKey(day);
+    const record = records[recordKey] ?? emptyRecord();
+    const label = getAbsenceLabel(record);
+    const name = day.toLocaleDateString("it-IT", {weekday:"short",day:"numeric",month:"short",timeZone:"UTC"});
+    function inputProps(field: "hours" | "note") {
+      return {
+        value: record[field] ?? "",
+        onChange: (event: React.ChangeEvent<HTMLInputElement>) => updateLocal(day, field, event.target.value),
+        onFocus: (event: React.FocusEvent<HTMLInputElement>) => {
+          handleInputFocus(event.target.value);
+          focusedInputRef.current = {recordKey,field};
+        },
+        onBlur: (event: React.FocusEvent<HTMLInputElement>) => {
+          void handleInputBlur(day, field, event.target.value);
+          focusedInputRef.current = null;
+        },
+        onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        }
+      };
+    }
+    return <article className={ui.day} key={recordKey}>
+      <div className={ui.date}><b>{name}</b>
+        {label !== "-" && <small>{label}</small>}
+        {savingKey===recordKey && <small>Salvataggio…</small>}
+      </div>
+      <span><small>Pianificato</small>{record.plannedStart || record.plannedEnd ? (record.plannedStart || "—")+" – "+(record.plannedEnd || "—") : "—"}</span>
+      <span><small>Timbrature</small>{record.firstEntry || record.lastExit ? (record.firstEntry || "—")+" – "+(record.lastExit || "—") : "—"}</span>
+      <div className={ui.switches}>
+        <label><input type="checkbox" checked={record.paidBreak} onChange={e=>void handleCheckboxChange(day,"paidBreak",e.target.checked)}/>Pausa pagata {record.breakHours ? "· "+hours(record.breakHours) : ""}</label>
+        <label><input type="checkbox" checked={record.manualOverride} onChange={e=>void handleCheckboxChange(day,"manualOverride",e.target.checked)}/>Correzione manuale</label>
+      </div>
+      <label className={ui.amount}><small>Riconosciute</small>
+        <input aria-label={"Ore riconosciute "+name} type="number" step="0.01" min="0" max="24" placeholder="—" {...inputProps("hours")}/>
+        <span>di {hours(record.scheduledHours)}</span>
+      </label>
+      <input aria-label={"Nota "+name} placeholder="Nota" {...inputProps("note")}/>
+    </article>
+  }
 
-          {/* Selezione Mese e Anno */}
-          <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_120px]">
-            <select
-              className="min-h-11 rounded-2xl border border-black/10 dark:border-white/10 bg-white/90 dark:bg-neutral-800 px-4 text-sm font-semibold outline-none focus:border-paradise-pink dark:text-white"
-              value={month}
-              onChange={(event) => setMonth(Number(event.target.value))}
-            >
-              {monthNames.map((name, index) => <option key={name} value={index} className="dark:bg-[#201F24] dark:text-white">{name}</option>)}
-            </select>
-            <Field
-              type="number"
-              className="min-h-11 rounded-2xl"
-              value={year}
-              onChange={(event) => setYear(Number(event.target.value))}
-            />
-          </div>
-
-          {/* Griglia Statistiche di Lusso (Worked, Due, Missing, Overtime) */}
-          <div className="mt-6 grid gap-4 grid-cols-2 lg:grid-cols-4">
-            {/* Ore riconosciute */}
-            <div className="p-4 rounded-[20px] bg-neutral-50 dark:bg-neutral-800/40 border border-black/5 dark:border-white/5 flex flex-col justify-between transition hover:shadow-luxury">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-black/40 dark:text-white/40">Ore riconosciute</p>
-                <Clock className="size-3.5 text-paradise-pink" />
-              </div>
-              <p className="mt-3 text-2xl font-bold tracking-tight text-paradise-pink">{stats.worked.toFixed(2).replace(".00", "")} h</p>
-              <p className="mt-1 text-[10px] text-black/45 dark:text-white/45">{stats.actualWorked.toFixed(2).replace(".00", "")} h timbrate · {stats.paidAbsence.toFixed(2).replace(".00", "")} h giustificate</p>
-            </div>
-
-            {/* Ore Dovute */}
-            <div className="p-4 rounded-[20px] bg-neutral-50 dark:bg-neutral-800/40 border border-black/5 dark:border-white/5 flex flex-col justify-between transition hover:shadow-luxury">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-black/40 dark:text-white/40">Ore Dovute</p>
-                <CalendarCheck className="size-3.5 text-amber-600 dark:text-paradise-gold" />
-              </div>
-              <p className="mt-3 text-2xl font-bold tracking-tight text-amber-600 dark:text-paradise-gold">{stats.due.toFixed(2).replace(".00", "")} h</p>
-              <p className="mt-1 text-[10px] text-black/45 dark:text-white/45">Pianificate da contratto</p>
-            </div>
-
-            {/* Ore Mancanti */}
-            <div className={`p-4 rounded-[20px] border flex flex-col justify-between transition hover:shadow-luxury ${stats.missing > 0 ? "bg-rose-500/5 border-rose-500/10" : "bg-neutral-50 dark:bg-neutral-800/40 border-black/5 dark:border-white/5"}`}>
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-black/40 dark:text-white/40">Ore Mancanti</p>
-                <ShieldAlert className={`size-3.5 ${stats.missing > 0 ? "text-rose-500" : "text-black/35"}`} />
-              </div>
-              <p className={`mt-3 text-2xl font-bold tracking-tight ${stats.missing > 0 ? "text-rose-500" : "text-neutral-500"}`}>{stats.missing.toFixed(2).replace(".00", "")} h</p>
-              <p className="mt-1 text-[10px] text-black/45 dark:text-white/45">Da completare</p>
-            </div>
-
-            {/* Straordinari */}
-            <div className={`p-4 rounded-[20px] border flex flex-col justify-between transition hover:shadow-luxury ${stats.overtime > 0 ? "bg-emerald-500/5 border-emerald-500/10" : "bg-neutral-50 dark:bg-neutral-800/40 border-black/5 dark:border-white/5"}`}>
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-black/40 dark:text-white/40">Straordinari</p>
-                <Award className={`size-3.5 ${stats.overtime > 0 ? "text-emerald-500" : "text-black/35"}`} />
-              </div>
-              <p className={`mt-3 text-2xl font-bold tracking-tight ${stats.overtime > 0 ? "text-emerald-500" : "text-neutral-500"}`}>{stats.overtime.toFixed(2).replace(".00", "")} h</p>
-              <p className="mt-1 text-[10px] text-black/45 dark:text-white/45">Ore extra non dovute</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="lg:hidden space-y-6 p-4">
-          {weeks.map((weekDays, weekIdx) => {
-            const { worked, due } = getWeekTotals(weekDays);
-            const firstDayStr = new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "2-digit" }).format(weekDays[0]);
-            const lastDayStr = new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "2-digit" }).format(weekDays[weekDays.length - 1]);
-            
-            return (
-              <div key={`week-section-${weekIdx}`} className="space-y-3">
-                <div className="flex items-center justify-between px-4 py-2 bg-[#FAF6F9] dark:bg-neutral-850 rounded-2xl border border-black/[0.03]">
-                  <div className="flex flex-col">
-                    <span className="text-[10px] font-black uppercase tracking-[0.16em] text-paradise-pink">Settimana {weekIdx + 1}</span>
-                    <span className="text-[10px] font-semibold text-black/45 dark:text-white/40">{firstDayStr} - {lastDayStr}</span>
-                  </div>
-                  <div className="flex gap-3 text-[10px] font-bold text-black/60 dark:text-white/70">
-                    <span>Riconosciute: <strong className="text-paradise-pink">{worked.toFixed(2).replace(".00", "")} h</strong></span>
-                    <span>Dovute: <strong className="text-amber-600 dark:text-paradise-gold">{due.toFixed(2).replace(".00", "")} h</strong></span>
-                  </div>
-                </div>
-
-                {weekDays.map((day) => {
-                  const recordKey = `${selectedWorkerId}-${dateKey(day)}`;
-                  const record = records[recordKey] ?? emptyRecord();
-                  const dayOfWeek = day.getUTCDay();
-                  const cardBgClass =
-                    dayOfWeek === 6 ? "border-amber-100/60 bg-amber-50/30 dark:border-amber-950/20 dark:bg-amber-950/5" :
-                    dayOfWeek === 0 ? "border-rose-100/60 bg-rose-50/30 dark:border-rose-950/20 dark:bg-rose-950/5" :
-                    "border-black/5 bg-white dark:bg-neutral-900";
-                  return (
-                    <div
-                      key={`mobile-${recordKey}`}
-                      className={`rounded-[24px] border p-4 shadow-sm ${cardBgClass}`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-bold">
-                            {new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "2-digit", month: "long" }).format(day)}
-                          </p>
-                          <p className="mt-1 text-xs text-black/55 dark:text-white/55">
-                            {record.firstEntry && record.lastExit ? `${record.firstEntry} - ${record.lastExit}` : "Nessuna timbratura"}
-                          </p>
-                        </div>
-                        <Badge tone={record.scheduledHours > 0 ? "pink" : "dark"}>
-                          {record.scheduledHours > 0 ? `${record.scheduledHours.toFixed(2).replace(".00", "")} h dovute` : "Riposo / libero"}
-                        </Badge>
-                      </div>
-
-                      {getAbsenceLabel(record) !== "-" ? (
-                        <div className={`mt-3 inline-flex rounded-full border px-3 py-1 text-xs font-black ${getAbsenceClass(getAbsenceLabel(record))}`}>
-                          {getAbsenceLabel(record)}
-                        </div>
-                      ) : null}
-
-                      <div className="mt-4 grid grid-cols-2 gap-3">
-                        <div className="rounded-2xl border border-black/5 bg-neutral-50 p-3">
-                          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-black/40">Lavorate</p>
-                          <input
-                            className="mt-2 h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm font-semibold outline-none focus:border-paradise-pink disabled:bg-black/[0.03] disabled:text-black/50"
-                            type="number"
-                            min="0"
-                            max="24"
-                            step="0.01"
-                            value={record.hours}
-                            onChange={(event) => updateLocal(day, "hours", event.target.value)}
-                            onFocus={(event) => { handleInputFocus(event.target.value); focusedInputRef.current = { recordKey, field: "hours" }; }}
-                            onBlur={(event) => { void handleInputBlur(day, "hours", event.target.value); focusedInputRef.current = null; }}
-                            onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-                          />
-                        </div>
-                        <div className="rounded-2xl border border-black/5 bg-neutral-50 p-3">
-                          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-black/40">Sistema</p>
-                          <div className="mt-2 space-y-2 text-xs font-semibold text-black/70">
-                            <label className="flex items-center gap-2">
-                              <input
-                                type="checkbox"
-                                className="size-4 rounded border-black/10 text-paradise-pink focus:ring-paradise-pink"
-                                checked={record.paidBreak}
-                                onChange={(event) => void handleCheckboxChange(day, "paidBreak", event.target.checked)}
-                              />
-                              Pausa pagata
-                            </label>
-                            <label className="flex items-center gap-2">
-                              <input
-                                type="checkbox"
-                                className="size-4 rounded border-black/10 text-paradise-pink focus:ring-paradise-pink"
-                                checked={record.manualOverride}
-                                onChange={(event) => void handleCheckboxChange(day, "manualOverride", event.target.checked)}
-                              />
-                              Correzione manuale
-                            </label>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mt-3 rounded-2xl border border-black/5 bg-neutral-50 p-3">
-                        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-black/40">Note</p>
-                        <input
-                          className="mt-2 h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm outline-none focus:border-paradise-pink"
-                          value={record.note}
-                          onChange={(event) => updateLocal(day, "note", event.target.value)}
-                          onFocus={(event) => { handleInputFocus(event.target.value); focusedInputRef.current = { recordKey, field: "note" }; }}
-                          onBlur={(event) => { void handleInputBlur(day, "note", event.target.value); focusedInputRef.current = null; }}
-                          onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-                          placeholder="Riposo, festivo, malattia..."
-                        />
-                      </div>
-
-                      <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
-                        <div className="rounded-2xl border border-black/5 bg-white p-3">
-                          <p className="font-bold uppercase tracking-[0.14em] text-black/35">Entrata</p>
-                          <p className="mt-1 font-semibold">{record.firstEntry ?? "--"}</p>
-                        </div>
-                        <div className="rounded-2xl border border-black/5 bg-white p-3">
-                          <p className="font-bold uppercase tracking-[0.14em] text-black/35">Uscita</p>
-                          <p className="mt-1 font-semibold">{record.lastExit ?? "--"}</p>
-                        </div>
-                        <div className="rounded-2xl border border-black/5 bg-white p-3">
-                          <p className="font-bold uppercase tracking-[0.14em] text-black/35">Pausa</p>
-                          <p className="mt-1 font-semibold">{record.breakHours ? `${record.breakHours} h` : "--"}</p>
-                        </div>
-                      </div>
-
-                      <div className="mt-3 flex items-center justify-end h-8 border-t border-black/[0.03] pt-2">
-                        {savingKey === recordKey ? (
-                          <div className="flex items-center gap-1.5 text-xs font-semibold text-black/45 dark:text-white/40">
-                            <RefreshCw className="size-3.5 animate-spin text-paradise-pink" />
-                            <span>Salvo...</span>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-500">
-                            <Check className="size-3.5 text-emerald-500" />
-                            <span>Salvato</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="hidden overflow-x-auto lg:block">
-          <table className="w-full min-w-[1250px] border-collapse text-sm">
-            <thead>
-              <tr className="bg-neutral-50 dark:bg-neutral-800/50 border-b border-black/5 dark:border-white/5 text-left font-bold text-xs uppercase tracking-wider text-black/50 dark:text-white/50">
-                <th className="px-3.5 py-4">Giorno</th>
-                <th className="px-3.5 py-4">Data</th>
-                <th className="px-3.5 py-4">Ingresso (Pianif.)</th>
-                <th className="px-3.5 py-4">Uscita (Pianif.)</th>
-                <th className="px-3.5 py-4">Pausa</th>
-                <th className="px-3.5 py-4">Entrata (Timbr.)</th>
-                <th className="px-3.5 py-4">Uscita (Timbr.)</th>
-                <th className="px-3.5 py-4">Segnalazione</th>
-                <th className="px-3.5 py-4">Totale Ore</th>
-                <th className="px-3.5 py-4">Controllo</th>
-                <th className="px-3.5 py-4">Note</th>
-                <th className="px-3.5 py-4 text-right">Stato</th>
-              </tr>
-            </thead>
-            <tbody>
-              {weeks.map((weekDays, weekIdx) => {
-                const { worked, due } = getWeekTotals(weekDays);
-                const firstDayStr = new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "2-digit" }).format(weekDays[0]);
-                const lastDayStr = new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "2-digit" }).format(weekDays[weekDays.length - 1]);
-
-                return (
-                  <tr key={`week-group-${weekIdx}`} className="contents">
-                    {/* Week Header Row */}
-                    <tr key={`week-header-${weekIdx}`} className="bg-gradient-to-r from-paradise-softPink/10 to-transparent border-t-2 border-b border-black/5 dark:border-white/5">
-                      <td colSpan={12} className="px-5 py-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <span className="text-xs font-black uppercase tracking-[0.16em] text-paradise-pink">Settimana {weekIdx + 1}</span>
-                            <span className="text-xs font-semibold text-black/45 dark:text-white/40">({firstDayStr} - {lastDayStr})</span>
-                          </div>
-                          <div className="flex items-center gap-4">
-                            <span className="text-xs font-bold text-black/60 dark:text-white/70">
-                              Ore riconosciute: <strong className="text-paradise-pink">{worked.toFixed(2).replace(".", ",")} h</strong>
-                            </span>
-                            <span className="text-xs font-bold text-black/60 dark:text-white/70">
-                              Ore Dovute: <strong className="text-amber-600 dark:text-paradise-gold">{due.toFixed(2).replace(".", ",")} h</strong>
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-
-                    {/* Day Rows */}
-                    {weekDays.map((day) => {
-                      const recordKey = `${selectedWorkerId}-${dateKey(day)}`;
-                      const record = records[recordKey] ?? emptyRecord();
-                      const dayOfWeek = day.getUTCDay();
-                      const computedHours = Number(record.hours) || 0;
-
-                      const dayName = new Intl.DateTimeFormat("it-IT", { weekday: "long" }).format(day);
-                      const capitalizedDayName = dayName.charAt(0).toUpperCase() + dayName.slice(1);
-                      const dateStr = new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "2-digit", year: "numeric" }).format(day);
-
-                      const rowBgClass =
-                        dayOfWeek === 6 ? "bg-amber-50/30 dark:bg-amber-950/10 hover:bg-amber-100/30 dark:hover:bg-amber-900/15" :
-                        dayOfWeek === 0 ? "bg-rose-50/30 dark:bg-rose-950/10 hover:bg-rose-100/30 dark:hover:bg-rose-900/15" :
-                        "hover:bg-neutral-50/50 dark:hover:bg-neutral-800/30";
-
-                      return (
-                        <tr key={recordKey} className={`border-b border-black/5 dark:border-white/5 transition-colors ${rowBgClass}`}>
-                          {/* 1. Giorno */}
-                          <td className="px-3.5 py-3.5">
-                            <span className="inline-flex items-center gap-2 font-semibold">
-                              <CalendarDays className="size-4 text-black/35 dark:text-white/35" />
-                              {capitalizedDayName}
-                            </span>
-                          </td>
-                          {/* 2. DATA */}
-                          <td className="px-3.5 py-3.5 text-xs font-semibold text-black/75 dark:text-white/70">
-                            {dateStr}
-                          </td>
-                          {/* 3. Ingresso (Pianif.) */}
-                          <td className="px-3.5 py-3.5 text-xs text-black/60 dark:text-white/60 font-semibold">
-                            {record.plannedStart ?? "-"}
-                          </td>
-                          {/* 4. Uscita (Pianif.) */}
-                          <td className="px-3.5 py-3.5 text-xs text-black/60 dark:text-white/60 font-semibold">
-                            {record.plannedEnd ?? "-"}
-                          </td>
-                          {/* 5. Pausa */}
-                          <td className="px-3.5 py-3.5">
-                            <label className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold cursor-pointer text-black/70 dark:text-white/80">
-                              <input
-                                type="checkbox"
-                                className="rounded border-black/10 dark:border-white/10 text-paradise-pink focus:ring-paradise-pink size-4"
-                                checked={record.paidBreak}
-                                onChange={(event) => void handleCheckboxChange(day, "paidBreak", event.target.checked)}
-                              />
-                              <span>Pagata {record.breakHours ? `(${record.breakHours.toFixed(2).replace(".00", "")} h)` : ""}</span>
-                            </label>
-                          </td>
-                          {/* 6. Entrata (Timbr.) */}
-                          <td className="px-3.5 py-3.5 text-xs font-semibold text-black/55 dark:text-white/55">
-                            {record.firstEntry ?? "-"}
-                          </td>
-                          {/* 7. Uscita (Timbr.) */}
-                          <td className="px-3.5 py-3.5 text-xs font-semibold text-black/55 dark:text-white/55">
-                            {record.lastExit ?? "-"}
-                          </td>
-                          {/* 8. Segnalazione */}
-                          <td className="px-3.5 py-3.5">
-                            {getAbsenceLabel(record) === "-" ? (
-                              <span className="text-xs font-bold text-black/30">-</span>
-                            ) : (
-                              <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-black ${getAbsenceClass(getAbsenceLabel(record))}`}>
-                                {getAbsenceLabel(record)}
-                              </span>
-                            )}
-                          </td>
-                          {/* 9. Totale Ore */}
-                          <td className="px-3.5 py-3.5 font-bold text-black/65 dark:text-white/65">
-                            {computedHours > 0 ? `${computedHours.toFixed(2).replace(".", ",")} h` : "-"}
-                          </td>
-                          {/* 10. Controllo */}
-                          <td className="px-3.5 py-3.5">
-                            <div className="flex items-center gap-2">
-                              <input
-                                className="h-9 w-16 rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-neutral-800 px-2 text-sm font-semibold outline-none focus:border-paradise-pink dark:text-white disabled:bg-black/[0.03] dark:disabled:bg-white/[0.03] disabled:text-black/50 dark:disabled:text-white/50"
-                                type="number"
-                                min="0"
-                                max="24"
-                                step="0.01"
-                                value={record.hours}
-                                onChange={(event) => updateLocal(day, "hours", event.target.value)}
-                                onFocus={(event) => { handleInputFocus(event.target.value); focusedInputRef.current = { recordKey, field: "hours" }; }}
-                                onBlur={(event) => { void handleInputBlur(day, "hours", event.target.value); focusedInputRef.current = null; }}
-                                onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-                              />
-                              <label className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider cursor-pointer text-black/50 dark:text-white/50">
-                                <input
-                                  type="checkbox"
-                                  className="rounded border-black/10 dark:border-white/10 text-paradise-pink focus:ring-paradise-pink size-3.5"
-                                  checked={record.manualOverride}
-                                  onChange={(event) => void handleCheckboxChange(day, "manualOverride", event.target.checked)}
-                                />
-                                <span>M</span>
-                              </label>
-                            </div>
-                          </td>
-                          {/* 11. Note */}
-                          <td className="px-3.5 py-3.5">
-                            <input
-                              className="h-9 w-full min-w-[130px] rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-neutral-800 px-3 text-sm outline-none focus:border-paradise-pink dark:text-white"
-                              value={record.note}
-                              onChange={(event) => updateLocal(day, "note", event.target.value)}
-                              onFocus={(event) => { handleInputFocus(event.target.value); focusedInputRef.current = { recordKey, field: "note" }; }}
-                              onBlur={(event) => { void handleInputBlur(day, "note", event.target.value); focusedInputRef.current = null; }}
-                              onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-                              placeholder="Nota..."
-                            />
-                          </td>
-                          {/* 12. Stato */}
-                          <td className="px-3.5 py-3.5 text-right">
-                            <div className="flex items-center justify-end h-9">
-                              {savingKey === recordKey ? (
-                                <div className="flex items-center gap-1.5 text-xs font-semibold text-black/45 dark:text-white/40">
-                                  <RefreshCw className="size-3.5 animate-spin text-paradise-pink" />
-                                  <span>Salvo...</span>
-                                </div>
-                              ) : (
-                                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-500/90">
-                                  <Check className="size-3.5 text-emerald-500" />
-                                  <span>Salvato</span>
-                                </div>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
- 
-        {loadingRecords ? (
-          <div className="m-5 p-4 rounded-2xl bg-paradise-nude dark:bg-neutral-850 text-sm font-semibold animate-pulse dark:text-white">
-            Calcolo ore dalle timbrature in corso...
-          </div>
-        ) : null}
-        {message ? (
-          <div className="m-5 p-4 rounded-2xl bg-paradise-nude dark:bg-neutral-850 text-sm font-semibold text-[#B85B68] dark:text-paradise-pink">
-            {message}
-          </div>
-        ) : null}
-      </Card>
+  return <section className={team.page}>
+    <div className={team.top}>
+      <h1>Ore staff</h1>
+      <div className={ui.month}>
+        <button aria-label="Mese precedente" onClick={()=>moveMonth(-1)}><ChevronLeft/></button>
+        <CalendarDays/>
+        <select aria-label="Mese" value={month} onChange={e=>{setMonth(Number(e.target.value));setMessage("")}}>
+          {monthNames.map((name,i)=><option key={name} value={i}>{name}</option>)}
+        </select>
+        <select aria-label="Anno" value={year} onChange={e=>{setYear(Number(e.target.value));setMessage("")}}>
+          {Array.from({length:21},(_,i)=>year+i-10).map(y=><option key={y}>{y}</option>)}
+        </select>
+        <button aria-label="Mese successivo" onClick={()=>moveMonth(1)}><ChevronRight/></button>
+      </div>
+      <div className={team.actions}>
+        <button aria-label="Aggiorna" disabled={loadingRecords} onClick={()=>{setMessage("");void loadRecords()}}><RefreshCw/></button>
+        <button className={team.primary} onClick={exportAllPdf} disabled={disabled || !visibleWorkers.length}><Download/>{exporting?"Preparazione…":locationFilter==="Tutti i saloni"?"PDF tutte le sedi":"PDF sede"}</button>
+      </div>
     </div>
-  );
+    <div className={ui.layout}>
+      <aside className={ui.side}>
+        <h2>Dipendenti <span>{filteredWorkers.length}</span></h2>
+        <label><Search/><input type="search" aria-label="Cerca dipendente" placeholder="Nome o email" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        <label><MapPin/><select aria-label="Sede" value={locationFilter} onChange={e=>setLocationFilter(e.target.value)}>
+          {locationOptions.map(site=><option key={site}>{site}</option>)}
+        </select></label>
+        <div className={ui.people}>
+          {filteredWorkers.map(worker=><button key={worker.id} className={shared.person} aria-pressed={worker.id===selectedWorkerId} onClick={()=>{setSelectedWorkerId(worker.id);setMessage("")}}>
+            <Avatar worker={worker}/><span>{worker.name}<small>{worker.location}{worker.active?"":" · Archivio"}</small></span>
+          </button>)}
+          {!filteredWorkers.length && <p>Nessun risultato</p>}
+        </div>
+      </aside>
+      <div className={ui.report}>
+        {message && <p className={shared.notice} role="status">{message}</p>}
+        {loadingRecords ? <p role="status">Caricamento ore…</p> : loadError ? <button className={team.primary} onClick={()=>{setMessage("");void loadRecords()}}>Riprova</button> :
+          !selectedWorker || !filteredWorkers.length ? <p>Seleziona un dipendente oppure modifica i filtri.</p> : <>
+          <div className={ui.identity}>
+            <Avatar worker={selectedWorker}/>
+            <div><h2>{selectedWorker.name}</h2><p>{selectedWorker.location} · {monthNames[month]} {year}</p></div>
+            <button disabled={disabled} onClick={exportSelectedPdf}><Download/>PDF individuale</button>
+          </div>
+          <div className={team.pulse+" "+ui.stats}>
+            <svg className={team.waves} viewBox="0 0 1100 126" preserveAspectRatio="none" aria-hidden="true">
+              {Array.from({length:34},(_,i)=><path key={i} d={`M-12 ${110+i} C250 ${-60+i*7} 320 ${252-i*3} 590 ${84+i*4} S910 ${184-i*5} 1120 ${-26+i*4}`} stroke="#ffd0e7" opacity=".21" fill="none" strokeWidth=".7"/>)}
+            </svg>
+            {summary.map(([label,value,Icon])=><div key={label}><span><Icon/>{label}</span><strong>{hours(value)}</strong></div>)}
+          </div>
+          <div className={ui.split}>Ore lavorate <b>{hours(stats.actualWorked)}</b><span/>Assenze retribuite <b>{hours(stats.paidAbsence)}</b></div>
+          <div className={ui.toolbar}>
+            <h2>Registro mensile</h2>
+            <div className={shared.views}>
+              <button aria-pressed={cards} onClick={()=>setCards(true)}><LayoutGrid/>Schede</button>
+              <button aria-pressed={!cards} onClick={()=>setCards(false)}><List/>Elenco</button>
+            </div>
+          </div>
+          <p className={ui.hint}>Le modifiche si salvano automaticamente.</p>
+          <div className={cards?ui.cards:ui.list}>
+            {weeks.map((week,i)=>{
+              const totals=getWeekTotals(week);
+              return <section key={dateKey(week[0])}>
+                <div className={ui.week}>
+                  <b>Settimana {i+1} · {week[0].getUTCDate()}–{week[week.length-1].getUTCDate()} {monthNames[month].slice(0,3).toLowerCase()}</b>
+                  <span>{hours(totals.worked)} riconosciute su {hours(totals.due)}</span>
+                </div>
+                <div className={ui.grid}>
+                  <div className={ui.columns}><span>Giorno</span><span>Pianificato</span><span>Timbrature</span><span>Opzioni</span><span>Ore / dovute</span><span>Note</span></div>
+                  {week.map(renderDay)}
+                </div>
+              </section>
+            })}
+          </div>
+        </>}
+      </div>
+    </div>
+  </section>;
 }

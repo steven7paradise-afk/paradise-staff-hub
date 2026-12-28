@@ -25,8 +25,7 @@ export default async function WorkHoursPage() {
     });
 
   return (
-    <AppShell title="Ore staff" subtitle="Controllo mensile di ore timbrate, ore riconosciute e assenze retribuite per ogni lavoratore." role={role}>
-      <div className="administrative-night-page">
+    <AppShell title="Ore staff" role={role} hideHeader transparentMain>
       <WorkHoursManager
         initialYear={year}
         initialMonth={month}
@@ -39,7 +38,6 @@ export default async function WorkHoursPage() {
           photoUrl: worker.photo_url ?? null,
         }))}
       />
-      </div>
     </AppShell>
   );
 }

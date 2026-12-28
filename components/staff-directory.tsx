@@ -368,6 +368,15 @@ export function StaffDirectory({
   
   const [isEditing, setIsEditing] = useState(false);
   const [fileTab,setFileTab] = useState<"Contratti"|"Documenti"|"Cronologia">("Contratti");
+  const editDialog = React.useRef<HTMLDialogElement>(null);
+  const [editPanel,setEditPanel] = useState(0);
+  const editPanels = [
+    ["Persona",User,"Dati personali","Identità e contatti del dipendente. I campi con * sono obbligatori."],
+    ["Lavoro",Briefcase,"Ruolo e sede","Reparto, mansione e responsabile di riferimento."],
+    ["Contratto",FileText,"Contratto e amministrazione","Date, rinnovo e dati per l’esportazione."],
+    ["Accessi",Shield,"Account e sicurezza","Lascia vuoti entrambi i campi PIN per mantenere quello attuale."],
+    ["Note HR",ClipboardList,"Note e malattie","Le note sono riservate a HR e amministratori."],
+  ] as const;
   const [showFullForm, setShowFullForm] = useState(false);
   const [editForm, setEditForm] = useState<Employee | null>(null);
   const [pinInput, setPinInput] = useState("");
@@ -376,6 +385,19 @@ export function StaffDirectory({
   const [showRenewalForm, setShowRenewalForm] = useState(false);
   const [editingRenewalIndex, setEditingRenewalIndex] = useState<number | null>(null);
   const [renewalDraft, setRenewalDraft] = useState({ tipo: "Proroga", startDate: "", endDate: "", note: "", documentId: "" });
+  useEffect(()=>{
+    const modal = editDialog.current;
+    if(!showFullForm || !modal) return;
+    const previous = document.body.style.overflow;
+    modal.showModal();
+    document.body.style.overflow = "hidden";
+    return ()=>{modal.close();document.body.style.overflow=previous;setEditPanel(0)};
+  },[showFullForm]);
+  useEffect(()=>{
+    editDialog.current?.querySelector("nav button[aria-pressed=true]")?.scrollIntoView({block:"nearest",inline:"nearest"});
+    const body = editDialog.current?.querySelector("[data-panel]:not([hidden])")?.parentElement;
+    if(body) body.scrollTop=0;
+  },[editPanel]);
   const [stats, setStats] = useState<{
     jobs: { count: number; growth: number };
     hours: { count: number; growth: number };
@@ -856,7 +878,7 @@ export function StaffDirectory({
       return;
     }
 
-    if (pinInput && pinInput !== pinConfirmInput) {
+    if (pinInput !== pinConfirmInput) {
       setErrorMsg("La conferma PIN non corrisponde.");
       setSubmitting(false);
       return;
@@ -955,6 +977,7 @@ export function StaffDirectory({
       setPinInput("");
       setPinConfirmInput("");
       setPasswordInput("");
+      setShowFullForm(false);
       setSuccessMsg("Profilo dipendente aggiornato con successo!");
       setTimeout(() => setSuccessMsg(""), 3000);
     } catch (err: any) {
@@ -1425,7 +1448,10 @@ export function StaffDirectory({
 
 
     const dismissEdit = () => {
-      if (selectedEmployee) setEditForm({...selectedEmployee});
+      if (selectedEmployee) {
+        setEditForm({...selectedEmployee});
+        setCustomMansioneEdit(Boolean(selectedEmployee.mansione && !mansioniList.some(m=>m.toLowerCase()===selectedEmployee.mansione.toLowerCase())));
+      }
       setShowFullForm(false);
       setErrorMsg("");
       setPinInput("");
@@ -1496,354 +1522,298 @@ export function StaffDirectory({
             )}
 
         {showFullForm ? (
-          <form onSubmit={handleSaveEmployee} className={ui.editArea}>
-              <div className="space-y-6 animate-in fade-in duration-200">
-                <div className="rounded-2xl border border-[#F3B5D4] bg-[#FFF8FC] p-4 text-xs font-bold text-[#B83D7F] flex items-center justify-between">
-                  <span>Modifica completa dati dipendente attiva</span>
-                  <button
-                    type="button"
-                    onClick={dismissEdit}
-                    className="text-[10px] uppercase tracking-wider underline hover:text-black"
-                  >
-                    Chiudi modifica
-                  </button>
-                </div>
+          <dialog className={cn(ui.hire,ui.change)} ref={editDialog} aria-labelledby="change-title"
+            onCancel={event=>{event.preventDefault();if(!submitting) dismissEdit()}}>
+            <div className={ui.hireTitle}>
+              <svg className={ui.hireWaves} viewBox="0 0 550 120" preserveAspectRatio="none" aria-hidden="true">
+                {Array.from({length:32},(_,i)=><path key={i} d={`M0 ${126+i} C210 ${-98+i*6} 290 ${223-i*7} 560 ${24+i*3}`} stroke="#ffc5e3" opacity=".38" fill="none" strokeWidth=".75"/>)}
+              </svg>
+              <Portrait person={selectedEmployee ?? editForm}/>
+              <div><p id="change-title">Modifica dipendente</p><h2>{selectedEmployee?.name || editForm.name}</h2></div>
+              <button type="button" disabled={submitting} aria-label="Chiudi modifica" onClick={dismissEdit}><X/></button>
+            </div>
+            <form noValidate onSubmit={event=>{
+              event.preventDefault();
+              if(submitting) return;
+              const invalid=event.currentTarget.querySelector<HTMLInputElement|HTMLSelectElement>(":invalid");
+              if(invalid){
+                const section=invalid.closest<HTMLElement>("[data-panel]");
+                setEditPanel(Number(section?.dataset.panel ?? 0));
+                const details=invalid.closest("details");
+                if(details) details.open=true;
+                requestAnimationFrame(()=>{invalid.focus();invalid.reportValidity()});
+                return;
+              }
+              if(pinInput!==pinConfirmInput || (pinInput && !/^\d{4,6}$/.test(pinInput))) setEditPanel(3);
+              void handleSaveEmployee(event);
+            }}>
+              <div className={ui.changeLayout}>
+                <nav aria-label="Modifica dipendente">
+                  {editPanels.map(([name,Icon],index)=>(
+                    <button type="button" key={name} aria-pressed={editPanel===index} onClick={()=>setEditPanel(index)}>
+                      <Icon/>{name}
+                    </button>
+                  ))}
+                </nav>
+                <div className={ui.changeBody}>
+                  <h3>{editPanels[editPanel][2]}</h3>
+                  <p>{editPanels[editPanel][3]}</p>
+                  <div className={ui.hireFields} data-panel="0" hidden={editPanel!==0}>
+                    <label>
+                      <span>Nome e cognome *</span>
+                      <Field
+                        required
+                        value={editForm.name}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, name: e.target.value } : null)}
+                      />
+                    </label>
 
-                {/* Malattie Dettaglio */}
-                <div className="bg-white rounded-[28px] border border-[#F4E3EA] p-6 shadow-sm">
-                  <div className="flex items-center justify-between gap-3 border-b border-black/5 pb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="grid size-9 place-items-center rounded-full bg-[#FCE5F3] text-[#D96B94]">
-                        <HeartPulse className="size-4" />
-                      </div>
-                      <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#1F1F1F]">Malattie Anno Corrente</h2>
-                    </div>
-                    <Badge tone={(editForm.sicknessStats?.unjustifiedDays ?? 0) > 0 ? "pink" : "green"}>
-                      {(editForm.sicknessStats?.unjustifiedDays ?? 0) > 0 ? "Da controllare" : "Ok"}
-                    </Badge>
-                  </div>
-                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="rounded-2xl border border-black/5 bg-[#FAF7F6] p-4">
-                      <p className="text-[10px] font-black uppercase tracking-wider text-black/40">Totale Giorni</p>
-                      <p className="mt-1 text-2xl font-black text-[#1F1F1F]">{editForm.sicknessStats?.totalDays ?? 0}</p>
-                    </div>
-                    <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4">
-                      <p className="text-[10px] font-black uppercase tracking-wider text-emerald-700/70">Giustificate</p>
-                      <p className="mt-1 text-2xl font-black text-emerald-800">{editForm.sicknessStats?.justifiedDays ?? 0}</p>
-                    </div>
-                    <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-4">
-                      <p className="text-[10px] font-black uppercase tracking-wider text-rose-700/70">Mancanti / Da verificare</p>
-                      <p className="mt-1 text-2xl font-black text-rose-800">{editForm.sicknessStats?.unjustifiedDays ?? 0}</p>
-                    </div>
-                  </div>
-                </div>
+                    <label>
+                      <span>Email di accesso *</span>
+                      <Field
+                        required
+                        type="email"
+                        value={editForm.email}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, email: e.target.value } : null)}
+                      />
+                    </label>
 
-                {/* Profilo Personale, Posizione Lavorativa, Account e Sicurezza */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  <div className="bg-white rounded-[28px] border border-[#F4E3EA] p-6 shadow-sm space-y-4">
-                    <div className="flex items-center gap-3 border-b border-black/5 pb-4">
-                      <div className="grid size-9 place-items-center rounded-full bg-[#FCE5F3] text-[#D96B94]">
-                        <User className="size-4" />
-                      </div>
-                      <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#1F1F1F]">Profilo Personale</h2>
-                    </div>
+                    <label>
+                      <span>Numero WhatsApp</span>
+                      <Field
+                        value={editForm.whatsappPhone || ""}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, whatsappPhone: e.target.value } : null)}
+                        placeholder="+39..."
+                      />
+                    </label>
 
-                    <div className="space-y-3.5 mt-4">
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Nome e cognome</span>
+                    <label>
+                      <span>Data di nascita</span>
+                      <Field
+                        type="date"
+                        value={editForm.birthDate || ""}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, birthDate: e.target.value } : null)}
+                      />
+                    </label>
+
+                    <label>
+                      <span>Codice fiscale</span>
+                      <Field
+                        value={editForm.fiscalCode || ""}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, fiscalCode: e.target.value.toUpperCase() } : null)}
+                        placeholder="Codice fiscale..."
+                      />
+                    </label>
+
+                    <label>
+                      <span>Link della foto</span>
+                      <div className={ui.photoLink}>
                         <Field
-                          required
-                          value={editForm.name}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, name: e.target.value } : null)}
+                          value={editForm.photoUrl || ""}
+                          onChange={(e) => setEditForm(prev => prev ? { ...prev, photoUrl: e.target.value } : null)}
+                          placeholder="https://..."
+
                         />
-                      </label>
+                        {editForm.photoUrl && (
+                          <button
+                            type="button"
+                            onClick={copyPhotoUrl}
 
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Email di accesso</span>
-                        <Field
-                          required
-                          type="email"
-                          value={editForm.email}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, email: e.target.value } : null)}
-                        />
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">URL foto profilo</span>
-                        <div className="relative">
-                          <Field
-                            value={editForm.photoUrl || ""}
-                            onChange={(e) => setEditForm(prev => prev ? { ...prev, photoUrl: e.target.value } : null)}
-                            placeholder="https://..."
-                            className="pr-12"
-                          />
-                          {editForm.photoUrl && (
-                            <button
-                              type="button"
-                              onClick={copyPhotoUrl}
-                              className="absolute right-2.5 top-2.5 grid size-7 place-items-center bg-black/5 hover:bg-black/10 active:scale-95 rounded-lg text-neutral-500 transition-all"
-                              title="Copia link"
-                            >
-                              {copiedPhotoUrl ? <Check className="size-3.5 text-emerald-600 animate-in zoom-in" /> : <Copy className="size-3.5" />}
-                            </button>
-                          )}
-                        </div>
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Numero WhatsApp</span>
-                        <Field
-                          value={editForm.whatsappPhone || ""}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, whatsappPhone: e.target.value } : null)}
-                          placeholder="+39..."
-                        />
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Data di nascita</span>
-                        <Field
-                          type="date"
-                          value={editForm.birthDate || ""}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, birthDate: e.target.value } : null)}
-                        />
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Codice fiscale</span>
-                        <Field
-                          value={editForm.fiscalCode || ""}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, fiscalCode: e.target.value.toUpperCase() } : null)}
-                          placeholder="Codice fiscale..."
-                        />
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">IBAN</span>
-                        <Field
-                          value={editForm.iban || ""}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, iban: e.target.value.toUpperCase() } : null)}
-                          placeholder="IT..."
-                        />
-                      </label>
-                    </div>
-                  </div>
-
-                  <div className="bg-white rounded-[28px] border border-[#F4E3EA] p-6 shadow-sm space-y-4">
-                    <div className="flex items-center gap-3 border-b border-black/5 pb-4">
-                      <div className="grid size-9 place-items-center rounded-full bg-[#FCE5F3] text-[#D96B94]">
-                        <Briefcase className="size-4" />
-                      </div>
-                      <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#1F1F1F]">Posizione Lavorativa</h2>
-                    </div>
-
-                    <div className="space-y-3.5 mt-4">
-                      <label className="block space-y-1"><span className="text-sm font-semibold">Reparto *</span><Select required aria-label="Reparto" value={editForm.department_key || ""} onChange={e=>setEditForm(prev=>prev?{...prev,department_key:e.target.value}:null)}><option value="">Seleziona un reparto</option>{departments.map(d=><option key={d.key} value={d.key}>{d.name}</option>)}</Select></label>
-                      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={editForm.mcp_excluded === true} onChange={e=>setEditForm(prev=>prev?{...prev,mcp_excluded:e.target.checked}:null)} />Escludi dai connettori MCP</label>
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Mansione / Ruolo</span>
-                        <Select required
-                          value={customMansioneEdit ? "custom" : (editForm.mansione || "").toLowerCase()}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (val === "custom") {
-                              setCustomMansioneEdit(true);
-                              setEditForm(prev => prev ? { ...prev, mansione: "" } : null);
-                            } else {
-                              setCustomMansioneEdit(false);
-                              setEditForm(prev => prev ? { ...prev, mansione: val } : null);
-                            }
-                          }}
-                        >
-                          <option value="">Seleziona mansione...</option>
-                          {mansioniList.map((m) => (
-                            <option key={m} value={m.toLowerCase()}>{m}</option>
-                          ))}
-                          <option value="custom">+ Aggiungi altra mansione...</option>
-                        </Select>
-                        {customMansioneEdit && (
-                          <Field
-                            required
-                            value={editForm.mansione || ""}
-                            onChange={(e) => setEditForm(prev => prev ? { ...prev, mansione: e.target.value } : null)}
-                            placeholder="Inserisci nuova mansione..."
-                            className="mt-2 animate-in fade-in slide-in-from-top-1 duration-200"
-                          />
+                            title="Copia link"
+                          >
+                            {copiedPhotoUrl ? <Check /> : <Copy />}
+                          </button>
                         )}
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Livello professionale</span>
-                        <Select value={editForm.professionalLevel || ""} onChange={(e) => setEditForm(prev => prev ? { ...prev, professionalLevel: e.target.value as ProfessionalLevel } : null)}>
-                          <option value="">Non specificato</option>
-                          {PROFESSIONAL_LEVELS.map(level => <option key={level} value={level}>{level}</option>)}
-                        </Select>
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Stato Dipendente</span>
-                        <Select
-                          value={editForm.employeeStatus}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, employeeStatus: e.target.value } : null)}
-                        >
-                          {STATUS_OPTIONS.map((status) => (
-                            <option key={status} value={status}>{status}</option>
-                          ))}
-                        </Select>
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Livello sistema</span>
-                        <Select
-                          value={editForm.role}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, role: e.target.value } : null)}
-                        >
-                          {ROLE_OPTIONS.map((role) => (
-                            <option key={role.value} value={role.value}>{role.label}</option>
-                          ))}
-                        </Select>
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Salone sede</span>
-                        <Select
-                          value={editForm.sedeId || ""}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, sedeId: e.target.value || null } : null)}
-                        >
-                          <option value="">Nessuna sede</option>
-                          {locations.map((loc) => (
-                            <option key={loc.id} value={loc.id}>{loc.name}</option>
-                          ))}
-                        </Select>
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Responsabile diretto</span>
-                        <Select
-                          value={editForm.managerId || ""}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, managerId: e.target.value || null } : null)}
-                        >
-                          <option value="">Nessun manager</option>
-                          {managers.map((m) => (
-                            <option key={m.id} value={m.id}>{m.name}</option>
-                          ))}
-                        </Select>
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Tipologia di contratto</span>
-                        <Select
-                          value={editForm.contractType || ""}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, contractType: e.target.value } : null)}
-                        >
-                          <option value="">Non specificata</option>
-                          {CONTRACT_TYPE_OPTIONS.map((type) => <option key={type} value={type}>{type}</option>)}
-                        </Select>
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Stato rinnovo</span>
-                        <Select
-                          value={editForm.contractRenewalStatus || "DA_VALUTARE"}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, contractRenewalStatus: e.target.value } : null)}
-                        >
-                          <option value="DA_VALUTARE">Da valutare — avvisi 7, 3, 2, 1 giorni e alla scadenza</option>
-                          <option value="NON_RINNOVATO">Non verrà rinnovato</option>
-                          <option value="RINNOVATO">Verrà rinnovato — ferma gli avvisi</option>
-                        </Select>
-                      </label>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <label className="block space-y-1">
-                          <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Inizio contratto</span>
-                          <Field
-                            type="date"
-                            value={editForm.contractStart || ""}
-                            onChange={(e) => setEditForm(prev => prev ? { ...prev, contractStart: e.target.value } : null)}
-                          />
-                        </label>
-                        <label className="block space-y-1">
-                          <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Fine contratto</span>
-                          <Field
-                            type="date"
-                            value={editForm.contractEnd || ""}
-                            onChange={(e) => setEditForm(prev => prev ? { ...prev, contractEnd: e.target.value } : null)}
-                          />
-                        </label>
                       </div>
-                    </div>
+                    </label>
                   </div>
-
-                  <div className="bg-white rounded-[28px] border border-[#F4E3EA] p-6 shadow-sm space-y-4">
-                    <div className="flex items-center gap-3 border-b border-black/5 pb-4">
-                      <div className="grid size-9 place-items-center rounded-full bg-[#FCE5F3] text-[#D96B94]">
-                        <Shield className="size-4" />
-                      </div>
-                      <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#1F1F1F]">Account e Sicurezza</h2>
-                    </div>
-
-                    <div className="space-y-4 mt-4">
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Stato account</span>
-                        <Select
-                          value={editForm.active ? "true" : "false"}
-                          onChange={(e) => setEditForm(prev => prev ? { ...prev, active: e.target.value === "true" } : null)}
-                        >
-                          <option value="true">Attivo / Abilitato</option>
-                          <option value="false">Disattivato / Bloccato</option>
-                        </Select>
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-[#B85B68]">Cambia PIN (4-6 cifre)</span>
+                  <div className={ui.hireFields} data-panel="1" hidden={editPanel!==1}>
+                    <label><span>Reparto *</span><Select required aria-label="Reparto" value={editForm.department_key || ""} onChange={e=>setEditForm(prev=>prev?{...prev,department_key:e.target.value}:null)}><option value="">Seleziona un reparto</option>{departments.map(d=><option key={d.key} value={d.key}>{d.name}</option>)}</Select></label>
+                    <label>
+                      <span>Mansione *</span>
+                      <Select required
+                        value={customMansioneEdit ? "custom" : (editForm.mansione || "").toLowerCase()}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === "custom") {
+                            setCustomMansioneEdit(true);
+                            setEditForm(prev => prev ? { ...prev, mansione: "" } : null);
+                          } else {
+                            setCustomMansioneEdit(false);
+                            setEditForm(prev => prev ? { ...prev, mansione: val } : null);
+                          }
+                        }}
+                      >
+                        <option value="">Seleziona mansione...</option>
+                        {mansioniList.map((m) => (
+                          <option key={m} value={m.toLowerCase()}>{m}</option>
+                        ))}
+                        <option value="custom">+ Aggiungi altra mansione...</option>
+                      </Select>
+                      {customMansioneEdit && (
                         <Field
-                          value={pinInput}
-                          onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                          placeholder="Nuovo PIN"
-                          maxLength={6}
-                          type="password"
-                          autoComplete="new-password"
-                        />
-                      </label>
+                          required
+                          value={editForm.mansione || ""}
+                          onChange={(e) => setEditForm(prev => prev ? { ...prev, mansione: e.target.value } : null)}
+                          placeholder="Inserisci nuova mansione..."
 
-                      <label className="block space-y-1">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-[#B85B68]">Conferma PIN</span>
-                        <Field
-                          value={pinConfirmInput}
-                          onChange={(e) => setPinConfirmInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                          placeholder="Conferma PIN"
-                          maxLength={6}
-                          type="password"
-                          autoComplete="new-password"
                         />
-                      </label>
-
-                      {isAuthorizedToEdit && editForm.role !== "ZERO" && (
-                        <ResetPasswordEmail key={editForm.id + editForm.email} id={editForm.id}
-                          email={editForm.email} enabled={editForm.active && staff.some(person =>
-                            person.id === editForm.id && person.active && person.email === editForm.email)} />
                       )}
-                      <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
-                        Il PIN viene aggiornato quando premi Salva modifiche.
-                      </div>
-                    </div>
+                    </label>
+
+                    <label>
+                      <span>Livello professionale</span>
+                      <Select value={editForm.professionalLevel || ""} onChange={(e) => setEditForm(prev => prev ? { ...prev, professionalLevel: e.target.value as ProfessionalLevel } : null)}>
+                        <option value="">Non specificato</option>
+                        {PROFESSIONAL_LEVELS.map(level => <option key={level} value={level}>{level}</option>)}
+                      </Select>
+                    </label>
+
+                    <label>
+                      <span>Stato dipendente</span>
+                      <Select
+                        value={editForm.employeeStatus}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, employeeStatus: e.target.value } : null)}
+                      >
+                        {STATUS_OPTIONS.map((status) => (
+                          <option key={status} value={status}>{status}</option>
+                        ))}
+                      </Select>
+                    </label>
+
+                    <label>
+                      <span>Sede</span>
+                      <Select
+                        value={editForm.sedeId || ""}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, sedeId: e.target.value || null } : null)}
+                      >
+                        <option value="">Nessuna sede</option>
+                        {locations.map((loc) => (
+                          <option key={loc.id} value={loc.id}>{loc.name}</option>
+                        ))}
+                      </Select>
+                    </label>
+
+                    <label>
+                      <span>Responsabile diretto</span>
+                      <Select
+                        value={editForm.managerId || ""}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, managerId: e.target.value || null } : null)}
+                      >
+                        <option value="">Nessun manager</option>
+                        {managers.map((m) => (
+                          <option key={m.id} value={m.id}>{m.name}</option>
+                        ))}
+                      </Select>
+                    </label>
+
+                    <label className={ui.exclude}><input type="checkbox" checked={editForm.mcp_excluded === true} onChange={e=>setEditForm(prev=>prev?{...prev,mcp_excluded:e.target.checked}:null)} />Escludi dai connettori MCP</label>
                   </div>
-                </div>
+                  <div className={ui.hireFields} data-panel="2" hidden={editPanel!==2}>
+                    <label>
+                      <span>Tipologia di contratto</span>
+                      <Select
+                        value={editForm.contractType || ""}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, contractType: e.target.value } : null)}
+                      >
+                        <option value="">Non specificata</option>
+                        {CONTRACT_TYPE_OPTIONS.map((type) => <option key={type} value={type}>{type}</option>)}
+                      </Select>
+                    </label>
 
-                <WorkforceFields value={editForm.workforceData}
-                  onChange={workforceData => setEditForm(prev => prev ? { ...prev, workforceData } : prev)} />
-
-                <div className="bg-white rounded-[28px] border border-[#F4E3EA] p-6 shadow-sm flex flex-col">
-                  <div className="flex items-center gap-3 border-b border-black/5 pb-4">
-                    <div className="grid size-9 place-items-center rounded-full bg-[#FCE5F3] text-[#D96B94]">
-                      <SlidersHorizontal className="size-4" />
-                    </div>
-                    <div>
-                      <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#1F1F1F]">Note HR (interne)</h2>
-                      <p className="text-[10px] text-neutral-400 font-semibold">Visibili solo ad HR ed amministratori</p>
-                    </div>
+                    <label>
+                      <span>Stato rinnovo</span>
+                      <Select
+                        value={editForm.contractRenewalStatus || "DA_VALUTARE"}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, contractRenewalStatus: e.target.value } : null)}
+                      >
+                        <option value="DA_VALUTARE">Da valutare — avvisi 7, 3, 2, 1 giorni e alla scadenza</option>
+                        <option value="NON_RINNOVATO">Non verrà rinnovato</option>
+                        <option value="RINNOVATO">Verrà rinnovato — ferma gli avvisi</option>
+                      </Select>
+                    </label>
+                    <label>
+                      <span>Inizio contratto</span>
+                      <Field
+                        type="date"
+                        value={editForm.contractStart || ""}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, contractStart: e.target.value } : null)}
+                      />
+                    </label>
+                    <label>
+                      <span>Fine contratto</span>
+                      <Field
+                        type="date"
+                        value={editForm.contractEnd || ""}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, contractEnd: e.target.value } : null)}
+                      />
+                    </label>
+                    <label>
+                      <span>IBAN</span>
+                      <Field
+                        value={editForm.iban || ""}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, iban: e.target.value.toUpperCase() } : null)}
+                        placeholder="IT..."
+                      />
+                    </label>
+                    <WorkforceFields value={editForm.workforceData}
+                      onChange={workforceData => setEditForm(prev => prev ? { ...prev, workforceData } : prev)} />
                   </div>
+                  <div className={ui.hireFields} data-panel="3" hidden={editPanel!==3}>
+                    <label>
+                      <span>Livello sistema</span>
+                      <Select
+                        value={editForm.role}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, role: e.target.value } : null)}
+                      >
+                        {ROLE_OPTIONS.map((role) => (
+                          <option key={role.value} value={role.value}>{role.label}</option>
+                        ))}
+                      </Select>
+                    </label>
 
-                  <div className="flex-1 flex flex-col justify-between mt-4">
+                    <label>
+                      <span>Stato account</span>
+                      <Select
+                        value={editForm.active ? "true" : "false"}
+                        onChange={(e) => setEditForm(prev => prev ? { ...prev, active: e.target.value === "true" } : null)}
+                      >
+                        <option value="true">Attivo / Abilitato</option>
+                        <option value="false">Disattivato / Bloccato</option>
+                      </Select>
+                    </label>
+
+                    <label>
+                      <span>Cambia PIN (4-6 cifre)</span>
+                      <Field
+                        value={pinInput}
+                        onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        placeholder="Nuovo PIN"
+                        maxLength={6}
+                        type="password"
+                        autoComplete="new-password"
+                      />
+                    </label>
+
+                    <label>
+                      <span>Conferma PIN</span>
+                      <Field
+                        value={pinConfirmInput}
+                        onChange={(e) => setPinConfirmInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        placeholder="Conferma PIN"
+                        maxLength={6}
+                        type="password"
+                        autoComplete="new-password"
+                      />
+                    </label>
+                    {isAuthorizedToEdit && editForm.role !== "ZERO" && (
+                      <ResetPasswordEmail key={editForm.id + editForm.email} id={editForm.id}
+                        email={editForm.email} enabled={editForm.active && staff.some(person =>
+                          person.id === editForm.id && person.active && person.email === editForm.email)} />
+                    )}
+                  </div>
+                  <div data-panel="4" hidden={editPanel!==4}>
+                    <label className={ui.hrNote}>Note interne
                     <textarea
                       value={editForm.hrNotes || ""}
                       onChange={(e) => {
@@ -1852,33 +1822,26 @@ export function StaffDirectory({
                       }}
                       placeholder="Scrivi qui la nota interna per l'amministrazione HR..."
                       rows={4}
-                      className="w-full flex-1 rounded-2xl border border-black/10 bg-[#FAF7F6] p-3.5 text-sm outline-none transition focus:border-[#D96B94] resize-none font-medium text-[#1F1F1F]"
+
                     />
-                    <div className="text-[10px] text-neutral-400 font-bold text-right mt-2">
-                      {(editForm.hrNotes || "").length}/1000 caratteri
-                    </div>
+                    </label>
+                    <p className={ui.characters}>{(editForm.hrNotes || "").length}/1000 caratteri</p>
+                    <h4>Malattie nell’anno in corso</h4>
+                    <dl className={ui.absenceDays}>
+                      <div><dt>Giorni totali</dt><dd>{editForm.sicknessStats?.totalDays ?? "—"}</dd></div>
+                      <div><dt>Giustificati</dt><dd>{editForm.sicknessStats?.justifiedDays ?? "—"}</dd></div>
+                      <div><dt>Da verificare</dt><dd>{editForm.sicknessStats?.unjustifiedDays ?? "—"}</dd></div>
+                    </dl>
                   </div>
                 </div>
-
-                <div className="flex items-center justify-between pt-6 border-t border-black/5">
-                  <button
-                    type="button"
-                    onClick={dismissEdit}
-                    className="rounded-2xl bg-[#F8EEF3] px-7 py-3 text-sm font-bold text-black/70 transition hover:bg-[#F2E0EA] active:scale-95"
-                  >
-                    Annulla
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="rounded-2xl bg-[#D96B94] px-8 py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-[#C85982] active:scale-95 disabled:opacity-60"
-                  >
-                    {submitting ? "Salvataggio..." : "Salva modifiche"}
-                  </button>
-                </div>
               </div>
-
-          </form>
+              {errorMsg && <p className={ui.hireError} role="alert">{errorMsg}</p>}
+              <div className={ui.hireFooter}>
+                <button type="button" disabled={submitting} onClick={dismissEdit}>Annulla</button>
+                <button type="submit" disabled={submitting}><Check/>{submitting ? "Salvataggio…" : "Salva modifiche"}</button>
+              </div>
+            </form>
+          </dialog>
         ) : <>
           <div className={ui.fileTabs}>
             {([["Contratti",Briefcase],["Documenti",FileText],["Cronologia",Clock3]] as const).map(([label,Icon])=>(

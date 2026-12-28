@@ -364,3 +364,63 @@
 .fileTitle{margin-top:16px}
 .contracts article{padding:14px}
 }
+
+.change.change{width:min(936px,95vw);--pad:28px}
+.change .hireTitle{padding-block:20px}
+.change .hireTitle>div{min-width:0;overflow-wrap:anywhere}
+.change .hireTitle .avatar{width:62px;border:3px solid #fff9}
+.change .hireTitle h2{font-size:25px}
+.change .hireTitle p{margin-bottom:3px}
+.changeLayout{display:grid;grid-template-columns:196px minmax(0,1fr);min-height:0;flex:1}
+.changeLayout nav{display:flex;flex-direction:column;gap:6px;border-right:1px solid var(--edge);padding:24px 14px;overflow:auto}
+.changeLayout nav button{display:flex;align-items:center;gap:12px;padding:0 16px;min-height:48px;color:var(--muted);font-weight:560;border-radius:14px}
+.changeLayout nav button:hover{background:var(--blush)}
+.changeLayout nav button[aria-pressed=true]{color:#3a172a;background:#fac6de}
+.changeBody{padding:24px var(--pad) 30px;overflow:auto;overscroll-behavior:contain;min-height:380px}
+.changeBody h3{font-size:22px;font-weight:690;letter-spacing:-.04em}
+.changeBody>p,.characters{color:var(--muted);font-size:13px;margin-top:3px}
+.changeBody [hidden]{display:none}
+.changeBody .hireFields>section{grid-column:1/-1}
+.changeBody .hireFields>label:has([placeholder="IT..."]){grid-column:1/-1}
+.photoLink{display:flex;align-items:center;position:relative}
+.change .photoLink input{padding-right:44px;text-overflow:ellipsis}
+.photoLink button{display:grid;place-items:center;position:absolute;right:4px;width:40px;height:40px;color:var(--rose);border-radius:11px;background:var(--blush)}
+.hrNote{margin-top:22px;display:grid;gap:7px;font-weight:580}
+.hrNote textarea{background:var(--surface);color:var(--text);border-radius:14px;border:1px solid var(--edge);padding:12px;font-weight:450;font-size:15px;resize:vertical}
+.characters{text-align:right}
+.changeBody h4{font-size:16px;font-weight:620;margin:15px 0 10px}
+.absenceDays{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.absenceDays>div{padding:13px;background:var(--blush);border-radius:14px}
+.absenceDays dt{font-size:13px;color:var(--muted)}
+.absenceDays dd{font-size:22px;font-weight:650}
+.change .hireFooter{border-top:1px solid var(--edge)}
+.change .hireError{flex-shrink:0;margin-block:6px}
+@media(max-height:660px){.changeBody{min-height:0}}
+@media(max-width:780px){
+.change.change{--pad:17px}
+.changeLayout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+.changeLayout nav{flex-direction:row;border:0;border-bottom:1px solid var(--edge);padding:9px 6px;gap:2px}
+.changeLayout nav button{font-size:12px;padding:6px 2px;flex-direction:column;gap:4px;flex:1;border-radius:12px;min-width:0}
+.change .hireTitle{padding-block:14px;gap:10px}
+.change .hireTitle h2{font-size:20px}
+.change .hireTitle .avatar{width:48px}
+.change .hireTitle p{font-size:12px}
+.changeBody{min-height:0;padding-block:16px}
+.changeBody h3{font-size:20px}
+.changeBody .hireFields{grid-template-columns:1fr}
+.changeBody .hireFields>label{min-width:0;grid-template-columns:minmax(0,1fr)}
+.changeBody .hireFields{grid-template-columns:minmax(0,1fr)}
+.changeBody textarea{font-size:16px}
+.absenceDays>div{padding:8px}
+.absenceDays dt{font-size:12px}
+}
+@media(max-width:380px){
+.changeLayout nav button{font-size:10px}
+.change .hireFooter button{font-size:12px;padding-inline:9px}
+}
+@media(max-height:480px){
+.change .hireTitle{padding-block:5px}
+.changeLayout nav button svg{display:none}
+.changeLayout nav button{min-height:30px}
+.changeLayout nav{padding-block:4px}
+}
