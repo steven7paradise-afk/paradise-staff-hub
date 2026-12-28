@@ -101,7 +101,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     : ["Operativa", "Sala", "Reception", "Bar", "Cucina", "Pulizia", "Magazzino", "Clienti"];
 
   return (
-    <AppShell title="Task" role={role} hideHeader>
+    <AppShell title="Task" role={role} hideHeader transparentMain>
       <TaskDashboard
         initialNow={new Date().toISOString()}
         role={role}

@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  Bell,
   BookmarkCheck,
   CalendarDays,
   Check,
@@ -33,9 +32,11 @@ import {
 import { Badge, Button, Card, Field, Select } from "@/components/ui";
 import { resolveDrivePhotoUrl } from "@/lib/photo-url";
 import type { Role } from "@/lib/roles";
+import { Avatar as StaffAvatar } from "./staff-avatar";
+import ui from "./task-dashboard.module.css";
 import { cn } from "@/lib/utils";
 import { GlobalFullscreenLayer } from "@/components/global-fullscreen-layer";
-import { TASK_VIEW_OPTIONS, type TaskViewPreference } from "@/lib/task-view";
+import { type TaskViewPreference } from "@/lib/task-view";
 
 type Worker = { id: string; name: string; locationId: string | null; locationName?: string | null; photoUrl: string | null; mansione?: string | null; role?: Role | string };
 type ChecklistItem = { text: string; done: boolean; completedBy?: string | null; completedAt?: string | null };
@@ -163,7 +164,7 @@ function localDateKey(value: string | Date) {
 function startOfWeek(date: Date) {
   const week = new Date(date);
   week.setHours(0, 0, 0, 0);
-  week.setDate(week.getDate() - week.getDay());
+  week.setDate(week.getDate() - ((week.getDay() + 6) % 7));
   return week;
 }
 
@@ -681,7 +682,7 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
   const openTasks = personalTasks.filter((task) => !isCompletedTask(task));
   const todayTasks = openTasks.filter((task) => isTodayTask(task, currentTime));
   const visibleTasks = filter === "TODAY" ? todayTasks : filter === "COMPLETED" ? completedTasks : filter === "WAITING" ? waitingTasks : filter === "NEW" ? newTasks : activeTasks;
-  const featuredTask = todayTasks[0] ?? activeTasks[0] ?? newTasks[0] ?? null;
+
   const timerAttendance = attendanceTimerState(todayAttendanceLogs);
   const activeMentionQuery = getActiveMentionQuery(commentText);
   const allowedMentionUsers = mentionableUsers;
@@ -833,11 +834,38 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
         return new Date(b.updatedAt ?? b.createdAt).getTime() - new Date(a.updatedAt ?? a.createdAt).getTime();
       });
   }, [personalTasks, priorityFilter, searchQuery, sortKey, statusFilter]);
-  const urgentTask = openTasks.find((task) => task.priority === "ALTA") ?? null;
-  const expiringTasks = openTasks
-    .filter((task) => task.dueDate)
-    .sort((a, b) => new Date(a.dueDate ?? 0).getTime() - new Date(b.dueDate ?? 0).getTime())
-    .slice(0, 4);
+  const [agendaDate, setAgendaDate] = useState<Date | null>(null);
+  const [section, setSection] = useState<"day" | "later" | "undated" | "done">("day");
+  const agendaDay = agendaDate ?? new Date(currentTime);
+  const agendaMonday = startOfWeek(agendaDay);
+  const weekDays = Array.from({length:7}, (_,i)=>{
+    const date = new Date(agendaMonday);
+    date.setDate(date.getDate()+i);
+    return date;
+  });
+  const agendaTitle = weekDays[0].getMonth() === weekDays[6].getMonth()
+    ? agendaDay.toLocaleDateString("it-IT", {month:"long",year:"numeric"})
+    : new Intl.DateTimeFormat("it-IT", {month:"short",year:"numeric"}).formatRange(weekDays[0],weekDays[6]);
+  const deadlines = openTasks.filter(task=>task.dueDate)
+    .sort((a,b)=>Date.parse(a.dueDate!) - Date.parse(b.dueDate!));
+  const overdue = deadlines.filter(task=>Date.parse(task.dueDate!) < currentTime);
+  const upcoming = deadlines.slice(overdue.length);
+  const isToday = localDateKey(agendaDay) === localDateKey(new Date(currentTime));
+  const dueOnDay = (isToday ? upcoming : deadlines).filter(task=>localDateKey(task.dueDate!)===localDateKey(agendaDay));
+  const undated = openTasks.filter(task=>!task.dueDate);
+  const later = upcoming.filter(task=>!isTodayTask(task,currentTime));
+  const sections = [
+    ["day","Oggi"],
+    ["later", "Prossime"],
+    ["undated", "Senza data"],
+    ["done", "Completate"],
+  ] as const;
+  function changeWeek(delta: number) {
+    const next = new Date(agendaDay);
+    next.setDate(next.getDate()+7*delta);
+    setAgendaDate(next);
+    setSection("day");
+  }
   const recentComments = personalTasks.flatMap((task) => task.comments.map((comment) => ({ ...comment, taskTitle: task.title, taskId: task.id })))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 4);
@@ -848,7 +876,7 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
 
   const metrics = useMemo(
     () => [
-      { filter: "TODAY" as TaskFilter, label: "Tasks di oggi", shortLabel: "Oggi", value: todayTasks.length, icon: CalendarDays, color: "text-[#C66170]" },
+      { filter: "TODAY" as TaskFilter, label: "Task di oggi", shortLabel: "Oggi", value: todayTasks.length, icon: CalendarDays, color: "text-[#C66170]" },
       { filter: "NEW" as TaskFilter, label: "Da fare", shortLabel: "Da fare", value: newTasks.length, icon: Clock3, color: "text-red-600" },
       { filter: "ACTIVE" as TaskFilter, label: "In corso", shortLabel: "In corso", value: activeTasks.length, icon: ListChecks, color: "text-yellow-600" },
       { filter: "COMPLETED" as TaskFilter, label: "Completato", shortLabel: "Fatte", value: completedTasks.length, icon: CheckCircle2, color: "text-emerald-600" },
@@ -1413,16 +1441,12 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
   }
 
   function TaskRow({ task }: { task: Task }) {
+    const late = !isCompletedTask(task) && task.dueDate && Date.parse(task.dueDate) < currentTime;
+    const due = task.dueDate && isTodayTask(task,currentTime)
+      ? new Date(task.dueDate).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})
+      : formatShortDateTime(task.dueDate);
     return (
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => void openTask(task)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") void openTask(task);
-        }}
-        className="grid w-full cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-3 rounded-2xl border border-black/5 bg-white px-4 py-3 text-left transition hover:-translate-y-0.5 hover:shadow-sm md:grid-cols-[auto_1fr_120px_130px_90px]"
-      >
+      <div className={ui.row}>
         <button
           type="button"
           onClick={(event) => {
@@ -1436,24 +1460,17 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
           {task.status === "COMPLETED" ? <Check className="size-3" /> : isCompletionRequestedTask(task) ? <Clock3 className="size-3" /> : null}
           </span>
         </button>
-        <div className="min-w-0">
-          <p className="truncate font-semibold">{task.title}</p>
-          <div className="mt-1 flex items-center gap-2 text-xs text-black/45">
-            <AssigneeStack assignees={task.assignees || []} className="size-5" />
-            <span className="truncate">
-              {task.assignees && task.assignees.length > 0 
-                ? task.assignees.length === 1 
-                  ? task.assignees[0].name 
-                  : `${task.assignees.length} collaboratori` 
-                : task.assignedToName || "Nessuno"}
-            </span>
-            <span>·</span>
-            <span>{formatTaskDate(task.dueDate)}</span>
-          </div>
-        </div>
-        <span className="hidden text-sm font-medium text-black/55 md:block">{formatCategoryLabel(task.category)}</span>
-        <span className="hidden text-sm font-semibold text-black/55 md:block">{statusLabel(task.status)}</span>
-        <Badge tone={priorityTone(task.priority)}>{task.priority}</Badge>
+        <button className={ui.task} onClick={()=>void openTask(task)}>
+          <span className={ui.taskName}>{task.title}<small>{formatCategoryLabel(task.category)} · {task.locationName}</small></span>
+          <span className={late?ui.late:ui.when}>{late && <Clock3/>}{task.dueDate?due:"Senza data"}</span>
+          <span className={ui.faces} title={task.assignedToName}>
+            {task.assignees?.slice(0,2).map(person=><StaffAvatar key={person.id} worker={person}/>)}
+            {task.assignees && task.assignees.length>2 && <b>+{task.assignees.length-2}</b>}
+            <span>{task.assignees?.length>1 ? task.assignees.length+" persone" : task.assignedToName}</span>
+          </span>
+          <span className={ui.state} data-status={task.status}>{statusLabel(task.status)}</span>
+          {task.priority==="ALTA"?<Flag className={ui.high} aria-label="Priorità alta"/>:<ChevronRight/>}
+        </button>
       </div>
     );
   }
@@ -1469,12 +1486,16 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
     { id: "CALENDAR", label: "Calendario", icon: CalendarDays },
     { id: "LIST", label: "Lista", icon: ListChecks },
   ];
+  const [offset,setOffset] = useState(0);
   const today = new Date(currentTime);
-  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-  const calendarStart = calendarMode === "WEEK" ? startOfWeek(today) : monthStart;
+  const cursor = new Date(currentTime);
+  if (calendarMode==="WEEK") cursor.setDate(cursor.getDate()+offset*7);
+  else cursor.setMonth(cursor.getMonth()+offset,1);
+  const monthStart = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+  const calendarStart = startOfWeek(calendarMode === "WEEK" ? cursor : monthStart);
   const calendarCells = Array.from({ length: calendarMode === "WEEK" ? 7 : 42 }, (_, index) => {
     const date = new Date(calendarStart);
-    date.setDate(calendarMode === "WEEK" ? calendarStart.getDate() + index : index - monthStart.getDay() + 1);
+    date.setDate(calendarStart.getDate() + index);
     return date;
   });
   const weekEnd = new Date(calendarStart);
@@ -1483,7 +1504,7 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
     ? `${new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "short" }).format(calendarStart)} - ${new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "short", year: "numeric" }).format(weekEnd)}`
     : new Intl.DateTimeFormat("it-IT", { month: "long", year: "numeric" }).format(monthStart);
   const listSections: { filter: TaskFilter; label: string; tasks: Task[]; color: string }[] = [
-    { filter: "TODAY", label: "Tasks di oggi", tasks: todayTasks, color: "text-[#C66170]" },
+    { filter: "TODAY", label: "Task di oggi", tasks: todayTasks, color: "text-[#C66170]" },
     { filter: "NEW", label: "Da fare", tasks: newTasks, color: "text-red-600" },
     { filter: "ACTIVE", label: "In corso", tasks: activeTasks, color: "text-yellow-600" },
     { filter: "COMPLETED", label: "Completato", tasks: completedTasks, color: "text-emerald-600" },
@@ -1496,235 +1517,111 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
     { label: "Fermo", tasks: filteredTasks.filter(isWaitingTask), color: "bg-violet-50", text: "text-violet-700", filter: "WAITING" as TaskFilter },
   ];
 
+  const doneToday = completedTasks.filter(task=>task.dueDate && isTodayTask(task,currentTime)).length;
+  const dueToday = deadlines.filter(task=>isTodayTask(task,currentTime));
+  const totalToday = doneToday + dueToday.length;
+  const progress = totalToday ? Math.round(100 * doneToday / totalToday) : 0;
+  const showList = (next: TaskFilter) => { setFilter(next); setView("LIST"); };
+  const scopes = [
+    ["ALL",canViewAllTasks?"Tutte":"Coinvolgono me",baseTasks.length],
+    ["ASSIGNED_TO_ME","Assegnate a me",assignedToMeCount],
+    ["ASSIGNED_BY_ME","Assegnate da me",assignedByMeCount],
+  ] as const;
+  const resetFilters = () => {setSearchQuery("");setPriorityFilter("ALL");setStatusFilter("ALL");setSortKey("updated")};
+  function group(title:string, items:Task[], warning=false) {
+    return <section className={ui.group} data-late={warning}>
+      <h2>{title} <span>{items.length}</span></h2>
+      {items.map(task=><TaskRow key={task.id} task={task}/>)}
+    </section>;
+  }
   return (
-    <div className="w-full max-w-none space-y-6">
-      <div className="rounded-[32px] bg-white p-5 shadow-sm sm:p-7">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-black/35">{view === "HOME" ? "Paradise Staff Hub" : "Task"}</p>
-            <h1 className="mt-3 text-4xl font-semibold tracking-tight">{view === "HOME" ? `Ciao ${userName.split(" ")[0]}` : "Task"}</h1>
-            <p className="mt-2 text-sm text-black/50">{view === "HOME" ? "Ecco cosa c'e da fare oggi." : "Gestisci e organizza tutte le attivita del team."}</p>
-          </div>
-          <div className="flex items-center gap-3">
-            {role ? (
-              <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="inline-flex min-h-14 flex-1 items-center justify-center gap-3 rounded-[22px] bg-paradise-noir px-6 py-4 text-base font-bold text-white shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:shadow-xl lg:flex-none"
-              >
-                <Plus className="size-5" />
-                Aggiungi task
-              </button>
-            ) : null}
-            <div className="relative grid size-14 place-items-center rounded-2xl bg-paradise-softPink">
-              <Bell className="size-5" />
-              {openTasks.length > 0 ? <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-[#C66170] px-1 text-center text-xs font-bold text-white">{openTasks.length}</span> : null}
-            </div>
-          </div>
+    <div className={ui.root}>
+      <div className={ui.top}>
+        <h1>Attività</h1>
+        <div className={ui.options}>
+          <select aria-label="Visualizzazione" value={view} onChange={e=>setView(e.target.value as TaskView)}>
+            {viewTabs.map(tab=><option key={tab.id} value={tab.id}>{tab.id==="HOME"?"Agenda":tab.label}</option>)}
+          </select>
+          <button disabled={defaultViewStatus==="saving"} aria-pressed={view===defaultView}
+            title="Imposta come vista iniziale" aria-label="Imposta come vista iniziale" onClick={()=>void saveDefaultView(view)}><BookmarkCheck/></button>
+          {defaultViewStatus!=="idle" && <small role="status">{defaultViewStatus==="saving"?"Salvo…":defaultViewStatus==="saved"?"Salvata":"Riprova"}</small>}
         </div>
-
-        <div className="mt-7 flex flex-wrap items-center gap-2 border-b border-black/5 pb-4">
-          {viewTabs.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setView(tab.id)}
-                className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-sm font-bold transition ${view === tab.id ? "bg-paradise-softPink text-[#C66170]" : "text-black/50 hover:bg-black/5"}`}
-              >
-                <Icon className="size-4" />
-                {tab.label}
-              </button>
-            );
-          })}
-          <label className="mt-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl border border-black/10 bg-black/[0.025] px-3 text-xs font-bold text-black/55 sm:ml-auto sm:mt-0 sm:w-auto">
-            <span className="inline-flex items-center gap-2 whitespace-nowrap">
-              <BookmarkCheck className="size-4 text-[#C66170]" />
-              Vista iniziale
-            </span>
-            <select
-              value={defaultView}
-              disabled={defaultViewStatus === "saving"}
-              onChange={(event) => void saveDefaultView(event.target.value as TaskView)}
-              aria-label="Scegli la vista iniziale della pagina Task"
-              className="min-h-9 rounded-xl border border-black/10 bg-white px-3 text-xs font-black text-black outline-none focus:border-[#C66170] focus:ring-2 focus:ring-[#C66170]/15 disabled:opacity-60"
-            >
-              {TASK_VIEW_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-            <span role="status" className={`min-w-12 text-right text-[10px] font-black ${defaultViewStatus === "error" ? "text-red-600" : "text-emerald-600"}`}>
-              {defaultViewStatus === "saving" ? "Salvo…" : defaultViewStatus === "saved" ? "Salvata" : defaultViewStatus === "error" ? "Riprova" : ""}
-            </span>
-          </label>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap items-center gap-1 rounded-2xl bg-black/[0.03] p-1 dark:bg-white/[0.03] border border-black/5 dark:border-white/5">
-            <button
-              type="button"
-              onClick={() => setAssignmentFilter("ASSIGNED_TO_ME")}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all duration-200 active:scale-95 ${
-                assignmentFilter === "ASSIGNED_TO_ME"
-                  ? "bg-white text-paradise-noir shadow-sm border border-black/5 dark:bg-white/10 dark:text-white dark:border-white/5"
-                  : "text-black/50 hover:text-black hover:bg-black/5 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/5"
-              }`}
-            >
-              Assegnate a me ({assignedToMeCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setAssignmentFilter("ASSIGNED_BY_ME")}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all duration-200 active:scale-95 ${
-                assignmentFilter === "ASSIGNED_BY_ME"
-                  ? "bg-white text-paradise-noir shadow-sm border border-black/5 dark:bg-white/10 dark:text-white dark:border-white/5"
-                  : "text-black/50 hover:text-black hover:bg-black/5 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/5"
-              }`}
-            >
-              Assegnate da me ({assignedByMeCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setAssignmentFilter("ALL")}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all duration-200 active:scale-95 ${
-                assignmentFilter === "ALL"
-                  ? "bg-white text-paradise-noir shadow-sm border border-black/5 dark:bg-white/10 dark:text-white dark:border-white/5"
-                  : "text-black/50 hover:text-black hover:bg-black/5 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/5"
-              }`}
-            >
-              {canViewAllTasks ? "Tutte le task" : "Coinvolgono me"} ({baseTasks.length})
-            </button>
-          </div>
-        </div>
-
-        {completionRequestsToReview.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => void openTask(completionRequestsToReview[0])}
-            className="mt-4 flex w-full items-center gap-4 rounded-[22px] border border-sky-200 bg-sky-50 px-4 py-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-          >
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white text-sky-700 shadow-sm">
-              <CheckCircle2 className="size-5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-xs font-black uppercase tracking-[0.14em] text-sky-700">Da confermare</span>
-              <span className="mt-1 block truncate text-sm font-bold text-sky-950">
-                {completionRequestsToReview.length === 1
-                  ? `${completionRequestsToReview[0].assignedToName} ha concluso una task`
-                  : `${completionRequestsToReview.length} task attendono la tua conferma`}
-              </span>
-            </span>
-            <span className="hidden text-xs font-black text-sky-800 sm:inline">Controlla ora</span>
-            <ChevronRight className="size-5 shrink-0 text-sky-700" />
-          </button>
-        ) : null}
-
-        <div className="mt-7 grid grid-cols-5 gap-1.5 sm:gap-4 md:gap-6">
-          {metrics.map((metric) => {
-            const Icon = metric.icon;
-            const isSelected = view === "LIST" && filter === metric.filter;
-            return (
-              <button
-                key={metric.label}
-                type="button"
-                onClick={() => {
-                  setFilter(metric.filter);
-                  setView("LIST");
-                }}
-                className={cn(
-                  "flex flex-col items-center justify-center rounded-[22px] border border-black/5 bg-white p-1 py-2.5 sm:p-4 text-center shadow-sm",
-                  "transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-95",
-                  isSelected && "ring-2 ring-paradise-pink/60 bg-paradise-softPink/10"
-                )}
-              >
-                <Icon className={cn("size-4 sm:size-6 shrink-0", metric.color)} />
-                <p className="mt-1 sm:mt-4 text-base sm:text-3xl font-semibold leading-none sm:leading-tight">{metric.value}</p>
-                <p className="text-[8.5px] sm:text-sm text-black/50 leading-tight mt-0.5 sm:mt-1">
-                  <span className="inline sm:hidden">{metric.shortLabel}</span>
-                  <span className="hidden sm:inline">{metric.label}</span>
-                </p>
-              </button>
-            );
-          })}
-        </div>
+        {role && <button className={ui.create} onClick={()=>setOpen(true)}><Plus/>Nuova task</button>}
       </div>
-
-      {view === "HOME" ? (
-        <>
-          {urgentTask ? (
-          <button onClick={() => void openTask(urgentTask)} className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-4 rounded-[28px] border border-red-200 bg-red-50 p-5 text-left text-neutral-900 shadow-sm dark:border-red-400/25 dark:bg-[#2A1B22] dark:text-white">
-            <div className="grid size-16 place-items-center rounded-full bg-[#E7DDFE] text-[#8064D8]">
-              <Flag className="size-7 text-red-600" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-red-600">Task urgente</p>
-              <h2 className="mt-2 truncate text-2xl font-semibold text-neutral-900 dark:text-white">{urgentTask.title}</h2>
-              <p className="mt-1 truncate text-sm text-black/55 dark:text-white/65">Scadenza {formatShortDateTime(urgentTask.dueDate)} · {urgentTask.locationName}</p>
-            </div>
-            <div className="grid size-14 place-items-center rounded-full bg-white shadow-sm">
-              <ArrowRight className="size-6" />
-            </div>
+      <div className={ui.scope}>
+        {scopes.map(([id,label,n])=><button key={id} aria-pressed={assignmentFilter===id} onClick={()=>setAssignmentFilter(id)}>{label} <b>{n}</b></button>)}
+      </div>
+      {completionRequestsToReview.length>0 && <button className={ui.alert} onClick={()=>void openTask(completionRequestsToReview[0])}>
+        <CheckCircle2/>{completionRequestsToReview.length} da confermare <ChevronRight/>
+      </button>}
+      {view==="HOME" ? <>
+        <div className={ui.overview}>
+          <button className={ui.hero} onClick={()=>{setAgendaDate(null);setSection("day")}}>
+              <svg className={ui.silk} viewBox="0 0 760 220" preserveAspectRatio="none" aria-hidden="true">
+                {Array.from({length:38},(_,i)=><path key={i} d={`M60 ${235+i} C270 ${246-i*6} 327 ${-94+i*8} 518 ${117+i*1.6} S710 ${60-i*4} 815 ${26+i*4}`} stroke="#ffd8ea" strokeOpacity=".20" strokeWidth=".75" fill="none"/>)}
+              </svg>
+              <span><small>{today.toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long"})}</small>
+                <strong>{dueToday.length} da finire</strong>
+                <small>{doneToday} di {totalToday} attività di oggi completate</small></span>
+              <span className={ui.ring}>
+                <svg viewBox="0 0 110 110" aria-hidden="true">
+                  <circle cx="55" cy="55" r="48" stroke="#ffffff30"/>
+                  <circle cx="55" cy="55" r="48" stroke="#ffcee6" pathLength="100" strokeDasharray={progress+" 100"}/>
+                </svg>{totalToday?progress+"%":"—"}
+              </span>
           </button>
-          ) : null}
-          <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-            <Card className="overflow-hidden bg-white">
-              <div className="mb-5 flex items-center justify-between">
-                <h2 className="text-2xl font-semibold">Le mie task</h2>
-                <button type="button" onClick={() => setView("LIST")} className="text-sm font-bold text-[#C66170]">Vedi lista</button>
-              </div>
-              <div className="grid max-h-[62dvh] min-w-0 gap-3 overflow-y-auto pr-1">
-                {todayTasks.length === 0 ? <p className="rounded-2xl bg-[#FAF7F9] p-4 text-sm text-black/45">Nessuna task di oggi ancora aperta.</p> : null}
-                {todayTasks.slice(0, 5).map((task) => <TaskRow key={task.id} task={task} />)}
-              </div>
-            </Card>
-            <Card className="bg-white">
-              <h2 className="text-2xl font-semibold">Task in scadenza</h2>
-              <div className="mt-5 grid gap-3">
-                {expiringTasks.length === 0 ? <p className="rounded-2xl bg-[#FAF7F9] p-4 text-sm text-black/45">Nessuna scadenza aperta.</p> : null}
-                {expiringTasks.map((task) => (
-                  <button key={task.id} onClick={() => void openTask(task)} className="flex items-center justify-between rounded-2xl border border-black/5 p-4 text-left">
-                    <div>
-                      <p className="font-semibold">{task.title}</p>
-                      <p className="text-sm text-black/45">{formatShortDateTime(task.dueDate)}</p>
-                    </div>
-                    <Badge tone={priorityTone(task.priority)}>{task.priority}</Badge>
-                  </button>
-                ))}
-              </div>
-            </Card>
-            <Card className="bg-white">
-              <h2 className="text-2xl font-semibold">Ultime attivita</h2>
-              <div className="mt-5 grid gap-3">
-                {recentActivity.map((task) => (
-                  <button key={task.id} onClick={() => void openTask(task)} className="flex items-center gap-3 rounded-2xl bg-[#FAF7F9] p-4 text-left">
-                    <span className={`size-3 rounded-full ${isCompletedTask(task) ? "bg-emerald-500" : isActiveTask(task) ? "bg-yellow-500" : isWaitingTask(task) ? "bg-violet-500" : "bg-red-500"}`} />
-                    <div>
-                      <p className="font-semibold">{task.title}</p>
-                      <p className="text-sm text-black/45">{statusLabel(task.status)} · {formatShortDateTime(task.updatedAt)}</p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </Card>
-            <Card className="overflow-hidden bg-white">
-              <h2 className="text-2xl font-semibold">Commenti recenti</h2>
-              <div className="mt-5 grid min-w-0 gap-3">
-                {recentComments.length === 0 ? <p className="rounded-2xl bg-[#FAF7F9] p-4 text-sm text-black/45">Nessun commento recente.</p> : null}
-                {recentComments.map((comment) => (
-                  <button key={comment.id} onClick={() => void openTask(personalTasks.find((task) => task.id === comment.taskId) ?? null)} className="flex min-w-0 items-start gap-3 overflow-hidden rounded-2xl border border-black/5 p-4 text-left">
-                    <Avatar name={comment.userName} photoUrl={comment.userPhoto} className="size-9" />
-                    <div className="min-w-0 flex-1 overflow-hidden">
-                      <p className="truncate font-semibold">{comment.userName}</p>
-                      <p className="line-clamp-2 break-words text-sm leading-5 text-black/55">{comment.taskTitle}: {comment.message}</p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </Card>
-          </div>
-        </>
-      ) : null}
+          <section className={ui.agenda}>
+            <div className={ui.weekNav}>
+              <button aria-label="Settimana precedente" onClick={()=>changeWeek(-1)}><ArrowLeft/></button>
+              <b>{agendaTitle}</b>
+              <button aria-label="Settimana successiva" onClick={()=>changeWeek(1)}><ArrowRight/></button>
+            </div>
+            <div className={ui.days}>
+              {weekDays.map(date=>{
+                const key = localDateKey(date);
+                const count = deadlines.filter(t=>localDateKey(t.dueDate!)===key).length;
+                return <button key={key} aria-label={date.toLocaleDateString("it-IT",{dateStyle:"full"})+" · "+count+" scadenze aperte"}
+                  aria-pressed={section==="day" && localDateKey(agendaDay)===key} data-mark={count>0}
+                  onClick={()=>{setAgendaDate(date);setSection("day")}}>
+                  {date.toLocaleDateString("it-IT",{weekday:"short"})}<strong>{date.getDate()}</strong>
+                </button>
+              })}
+            </div>
+          </section>
+        </div>
+        <div className={ui.tabs}>
+          {sections.map(([key,label])=><button key={key} aria-pressed={section===key && (key!=="day" || isToday)} onClick={()=>{setSection(key);if(key==="day") setAgendaDate(null)}}>{label}</button>)}
+
+        </div>
+        {section==="day" && <>
+          {isToday && overdue.length>0 && group("Scadute",overdue,true)}
+          {group(isToday?"Entro oggi":agendaDay.toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long"}),dueOnDay,!isToday && agendaDay < today)}
+          {!dueOnDay.length && <p className={ui.empty}>Nessuna altra attività aperta per questo giorno.</p>}
+        </>}
+        {section==="later" && group("Prossime scadenze",later)}
+        {section==="undated" && group("Senza scadenza",undated)}
+        {section==="done" && group("Attività completate",completedTasks)}
+        <details className={ui.history}>
+          <summary>Attività recenti e commenti</summary>
+            <h2>Ultime attività</h2>
+            {recentActivity.length===0 && <p className={ui.empty}>Nessuna attività recente.</p>}
+            {recentActivity.map(task=><button className={ui.item} key={task.id} onClick={()=>void openTask(task)}>
+              <Clock3/><span>{task.title}<small>{statusLabel(task.status)} · {formatShortDateTime(task.updatedAt)}</small></span><ChevronRight/>
+            </button>)}
+          <h2>Commenti recenti</h2>
+          {!recentComments.length && <p className={ui.empty}>Nessun commento caricato.</p>}
+          {recentComments.map(c=><button className={ui.item} key={c.id} onClick={()=>void openTask(personalTasks.find(t=>t.id===c.taskId)??null)}>
+            <StaffAvatar worker={{id:c.userId,name:c.userName,photoUrl:c.userPhoto}}/><span>{c.userName}<small>{c.taskTitle} · {c.message}</small></span>
+          </button>)}
+        </details>
+      </> : <div className={ui.summary}>
+            <div className={ui.metrics}>
+              {metrics.map(({filter:id,icon:Icon,value})=>
+                <button key={id} aria-pressed={view==="LIST"&&filter===id} onClick={()=>showList(id)}>
+                  <Icon/><span>{{TODAY:"Oggi",NEW:"Da fare",ACTIVE:"In corso",WAITING:"In attesa",COMPLETED:"Completate"}[id]}</span><b>{value}</b>
+                </button>)}
+            </div>
+      </div>}
 
       {view === "TABLE" ? (
         <Card className="overflow-hidden bg-white p-0">
@@ -1737,7 +1634,7 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
               <Select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="w-auto min-w-36"><option value="ALL">Tutti stati</option><option value="DA FARE">Da fare</option><option value="IN CORSO">In corso</option><option value="DA CONFERMARE">Da confermare</option><option value="COMPLETATO">Completato</option><option value="FERMO">Fermo</option></Select>
               <Select value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)} className="w-auto min-w-32"><option value="ALL">Priorita</option><option value="ALTA">Alta</option><option value="MEDIA">Media</option><option value="BASSA">Bassa</option></Select>
               <Select value={sortKey} onChange={(event) => setSortKey(event.target.value as typeof sortKey)} className="w-auto min-w-32"><option value="updated">Aggiornate</option><option value="due">Scadenza</option><option value="priority">Priorita</option><option value="title">Titolo</option></Select>
-              <Button variant="soft"><SlidersHorizontal className="size-4" /> Filtra</Button>
+              <Button variant="soft" onClick={resetFilters}><SlidersHorizontal className="size-4" /> Azzera</Button>
             </div>
           </div>
           <div className="overflow-x-auto">
@@ -1793,7 +1690,7 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
               <Kanban className="size-5 text-[#C66170]" />
               <div>
                 <h2 className="text-xl font-semibold">Board operativa</h2>
-                <p className="text-sm text-black/45">Sposta mentalmente il lavoro per stato e apri sempre lo stesso dettaglio.</p>
+                <p className="text-sm text-black/45">Seleziona una task per vedere il dettaglio.</p>
               </div>
             </div>
             <div className="flex flex-1 items-center gap-2 rounded-2xl border border-black/10 px-3 py-2 lg:max-w-sm">
@@ -1853,7 +1750,9 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
         <Card className="bg-white p-0">
           <div className="flex flex-col gap-3 border-b border-black/5 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="soft">Oggi</Button>
+              <button aria-label="Periodo precedente" onClick={()=>setOffset(n=>n-1)}><ArrowLeft/></button>
+              <Button variant="soft" onClick={()=>setOffset(0)}>Oggi</Button>
+              <button aria-label="Periodo successivo" onClick={()=>setOffset(n=>n+1)}><ArrowRight/></button>
               <h2 className="px-3 text-xl font-semibold">{calendarTitle}</h2>
               {filteredTasks.some(isActiveTask) ? (
                 <span className="inline-flex min-h-8 items-center gap-2 rounded-full border border-amber-300 bg-amber-100 px-3 text-[10px] font-black uppercase tracking-[0.12em] text-amber-900">
@@ -1863,14 +1762,14 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
               ) : null}
             </div>
             <div className="rounded-2xl bg-[#FAF7F9] p-1">
-              <button onClick={() => setCalendarMode("MONTH")} className={`rounded-xl px-4 py-2 text-sm font-bold ${calendarMode === "MONTH" ? "bg-white shadow-sm" : "text-black/45"}`}>Mese</button>
-              <button onClick={() => setCalendarMode("WEEK")} className={`rounded-xl px-4 py-2 text-sm font-bold ${calendarMode === "WEEK" ? "bg-white shadow-sm" : "text-black/45"}`}>Settimana</button>
+              <button onClick={() => {setOffset(0);setCalendarMode("MONTH")}} className={`rounded-xl px-4 py-2 text-sm font-bold ${calendarMode === "MONTH" ? "bg-white shadow-sm" : "text-black/45"}`}>Mese</button>
+              <button onClick={() => {setOffset(0);setCalendarMode("WEEK")}} className={`rounded-xl px-4 py-2 text-sm font-bold ${calendarMode === "WEEK" ? "bg-white shadow-sm" : "text-black/45"}`}>Settimana</button>
             </div>
           </div>
           <div className="overflow-x-auto">
             <div className={calendarMode === "WEEK" ? "min-w-[980px]" : "min-w-[860px]"}>
               <div className="grid grid-cols-7 border-b border-black/5 text-center text-xs font-bold uppercase tracking-[0.12em] text-black/35">
-                {["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"].map((day) => <div key={day} className="p-3">{day}</div>)}
+                {["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"].map((day) => <div key={day} className="p-3">{day}</div>)}
               </div>
               <div className="grid grid-cols-7">
                 {calendarCells.map((date) => {
@@ -1942,7 +1841,7 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
 
       {selected ? (
         <GlobalFullscreenLayer className="bg-[#F8F3F6] dark:bg-[#111116]">
-        <div ref={taskDetailPageRef} className="task-detail-page h-full w-full overflow-y-auto overscroll-contain bg-[#F8F3F6] text-[#17151A] dark:bg-[#111116] dark:text-white">
+        <div ref={taskDetailPageRef} className={cn(ui.detail,"task-detail-page h-full w-full overflow-y-auto overscroll-contain bg-[#F8F3F6] text-[#17151A] dark:bg-[#111116] dark:text-white")}>
           <div className="mx-auto min-h-full w-full max-w-[1440px] space-y-3 px-3 pb-28 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-5 sm:pt-4 md:pb-24 xl:px-7 xl:pt-3">
             <div className="overflow-hidden rounded-[24px] border border-black/5 bg-white shadow-sm dark:border-white/10 dark:bg-[#1D1D22]">
               <div className="grid grid-cols-1 gap-0 sm:grid-cols-2 lg:grid-cols-3">
@@ -2476,10 +2375,10 @@ export function TaskDashboard({ initialNow, role, userId, userName, currentUserL
 
       {open ? (
         <GlobalFullscreenLayer className="bg-black/35 backdrop-blur-md">
-          <section className="ml-auto grid h-full w-full grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-[#F8F6F7] text-[#17151A] shadow-[-24px_0_80px_rgba(31,17,24,0.18)] sm:max-w-3xl sm:border-l sm:border-white/70">
+          <section className={cn(ui.editor,"ml-auto grid h-full w-full grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-[#F8F6F7] text-[#17151A] shadow-[-24px_0_80px_rgba(31,17,24,0.18)] sm:max-w-3xl sm:border-l sm:border-white/70")}>
             <header className="flex items-center justify-between gap-4 border-b border-black/[0.08] bg-white/90 px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-xl sm:px-8 sm:py-5">
               <div>
-                <p className="text-[11px] font-black uppercase tracking-[0.2em] text-[#A74758]">{editingTaskId ? "Modifica e scambia" : "Nuova task"}</p>
+                <p className="text-[11px] font-black uppercase tracking-[0.2em] text-[#A74758]">{editingTaskId ? "Modifica task" : "Nuova task"}</p>
                 <h2 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{editingTaskId ? "Aggiorna o riassegna" : "Crea task"}</h2>
               </div>
               <button type="button" onClick={resetTaskForm} className="grid size-11 shrink-0 place-items-center rounded-full border border-black/10 bg-white text-black/70 shadow-sm transition hover:bg-black hover:text-white" aria-label="Chiudi creazione task"><X className="size-5" /></button>
