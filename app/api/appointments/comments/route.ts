@@ -1,3 +1,4 @@
+import { stationPaymentLabels } from "@/lib/station-payment";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { appendShopifyOrderNote, getShopifyOrderCowlendarText, getShopifyOrderNoteText, extractShopifyOrderCodes } from "@/lib/shopify";
@@ -78,8 +79,9 @@ export async function GET(request: NextRequest) {
         })
       : null;
 
+    const links = await stationPaymentLabels(comments);
     return NextResponse.json({
-      comments,
+      comments: comments.map(c => c.id.startsWith("station-") ? {...c, stationOrder: links.get(c.id) ?? null} : c),
       shopifyNote,
       cowlendarOrderNote,
       existingControl: existingControl ? { id: existingControl.id, answers: existingControl.answers } : null,

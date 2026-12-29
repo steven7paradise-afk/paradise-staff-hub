@@ -1,3 +1,4 @@
+import { stationPaymentLabels, syncStationPayment } from "@/lib/station-payment";
 import { visibleNote } from "@/lib/note-audience";
 import bcrypt from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
@@ -236,6 +237,7 @@ export async function POST(request: Request) {
       state.until <= Date.now()
     )
       return reply({}, 401);
+    const links = await stationPaymentLabels(notes);
     return reply({
       visits: visits
         .map(({ booking: b }) => ({
@@ -249,6 +251,7 @@ export async function POST(request: Request) {
             "Cliente",
           service: b.service?.title || "Servizio",
           officeNote: visibleNote(office.get("appointment_office_note:" + b.id), false, worker.id, true) || undefined,
+          shopifyOrder: links.get(noteId(b.id)),
           note: notes.find((n) => n.id === noteId(b.id))?.message ?? "",
         }))
         .sort((a, b) => a.start.localeCompare(b.start)),
@@ -297,9 +300,12 @@ export async function POST(request: Request) {
       ).count === 1
     );
   });
-  return saved
-    ? reply({ ok: true })
-    : reply(
+  if (saved) {
+    const booking = visits.find(v => v.booking.id === body.booking)!.booking;
+    const shopifyOrder = await syncStationPayment(id, booking, worker.name, body.text).catch(() => null);
+    return reply({ ok: true, shopifyOrder });
+  }
+  return reply(
         { error: "Nota cambiata o sessione scaduta. Aggiorna l’agenda." },
         409,
       );

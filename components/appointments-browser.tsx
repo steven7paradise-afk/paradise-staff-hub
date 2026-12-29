@@ -364,6 +364,7 @@ type AppointmentRecord = {
 };
 
 type AppointmentComment = {
+  stationOrder?: string | null;
   id: string;
   order_name: string;
   user_name: string;
@@ -9344,6 +9345,11 @@ export function AppointmentsBrowser({
                                     </span>
                                   </div>
                                   <p className="text-black/85 whitespace-pre-line">
+                                    {c.stationOrder !== undefined && (
+                                      <strong className="block mb-1">
+                                        {c.stationOrder ? "Nota salone · Shopify " + c.stationOrder : "Nota salone · Collegamento Shopify da verificare"}
+                                      </strong>
+                                    )}
                                     {c.message}
                                   </p>
                                 </div>
