@@ -100,7 +100,12 @@ export default function StockFinder({
     : "";
   return (
     <section className={s.page}>
-      <div className={s.top}>
+      <header className={s.top}>
+        <div className={s.brand}>
+          <img src="/paradise-logo-sidebar.png" alt="Paradise Beauty" />
+          <div><h1>Magazzino</h1><p>Disponibilità capelli</p></div>
+        </div>
+        <div className={s.actions}>
         <Link href="/appointments/repubblica">
           <ArrowLeft size={16} /> Agenda Repubblica
         </Link>
@@ -108,8 +113,9 @@ export default function StockFinder({
           <RefreshCw size={15} />
           {busy ? "Aggiornamento…" : time ? "Aggiorna · " + time : "Riprova"}
         </button>
-      </div>
-      <h1>Disponibilità capelli</h1>
+        </div>
+      </header>
+      <div className={s.tools}>
       <div role="search" className={s.search}>
         <Search size={23} />
         <input
@@ -128,7 +134,7 @@ export default function StockFinder({
           </button>
         )}
       </div>
-      <div className={s.filters}>
+      <div className={s.filters} role="group" aria-label="Tipo di extension">
         {["", ...families].map((c) => (
           <button
             key={c}
@@ -174,6 +180,7 @@ export default function StockFinder({
           <button onClick={reset}>Azzera filtri</button>
         )}
       </div>
+      </div>
       {!stock ? (
         <p role="alert">
           Non riesco a leggere le giacenze. Premi Riprova per aggiornare.
@@ -184,7 +191,7 @@ export default function StockFinder({
             <strong role="status">
               {groups.size} {groups.size === 1 ? "prodotto" : "prodotti"}
             </strong>
-            <span>Quantità in pezzi · 0 esaurito · — dato assente</span>
+            <span>Pezzi per sede · 0 esaurito · — dato assente</span>
           </div>
           {!groups.size ? (
             <div className={s.empty}>
@@ -213,12 +220,12 @@ export default function StockFinder({
                       <table aria-label={row.name}>
                         <thead>
                           <tr>
-                            <th>Misura</th>
-                            <th>
+                            <th scope="col">Misura</th>
+                            <th scope="col">
                               <Scissors />
                               Salone
                             </th>
-                            <th>
+                            <th scope="col">
                               <Warehouse />
                               Showroom
                             </th>

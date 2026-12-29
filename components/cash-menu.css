@@ -23,7 +23,7 @@
 .cashmenu section,.cashmenu>p{margin-top:var(--space)}
 .cashmenu h2{font-size:clamp(17px,1.42vw,21px);letter-spacing:-.035em;font-weight:650;margin-bottom:clamp(10px,1.6vh,18px)}
 
-.cashmenu .quick,.cashmenu .other{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(10px,1.25vw,20px)}
+.cashmenu .quick,.cashmenu .other{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.25vw,20px)}
 
 .cashmenu .quick{grid-template-columns:repeat(3,minmax(0,1fr))}
 

@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import "./cash-workspaces.css";
 import { CashMenu, type CashGroup } from "./cash-menu";
-import { ClipboardList, AlertCircle, CheckCircle2, ChevronRight, X, Loader2, Upload, Calendar, MapPin, User, Clock, Download, Plus, MessageSquare, Eye, Archive, ArrowUpRight, ArrowLeftRight, ShoppingCart, Check, Pencil, CreditCard, Calculator, Search, ScanLine, ReceiptText, ClipboardCheck, UserPlus, ShoppingBag, Store, FileText, History, Receipt, RotateCcw, PackageCheck, Banknote } from "lucide-react";
+import { ClipboardList, AlertCircle, CheckCircle2, ChevronRight, X, Loader2, Upload, Calendar, MapPin, User, Clock, Download, Plus, MessageSquare, Eye, Archive, ArrowUpRight, ShoppingCart, Check, Pencil, CreditCard, Calculator, Search, ScanLine, ReceiptText, UserPlus, FileText, History, Receipt, RotateCcw, PackageCheck, Banknote } from "lucide-react";
 import { Badge, Card, Button } from "@/components/ui";
 import { DynamicIcon } from "@/components/dynamic-icon";
 import { ResponseComments } from "@/components/response-comments";
@@ -1449,14 +1450,7 @@ export function StaffFormsViewer({
     { title: "Pagamenti e documenti", items: [
       cashClosingForm && { title: "Chiusura giornaliera", icon: Calculator, run: () => void openDailyClosing() },
       italianInvoiceForm && { title: "Fattura", icon: ReceiptText, run: () => handleOpenForm(italianInvoiceForm) },
-      { title: "Pagamento link", icon: CreditCard, run: () => setShowPaymentLink(true) },
       refundForm && { title: "Rimborso", icon: RotateCcw, run: () => handleOpenForm(refundForm) },
-    ] },
-    { title: "Ordini e clienti", items: [
-      { title: "Stato ordini", icon: ShoppingBag, href: "/orders" },
-      { title: "Ordini Shopify", icon: Store, href: "/shopify-orders" },
-      clientControlForm && { title: "Controllo cliente", icon: ClipboardCheck, run: () => handleOpenForm(clientControlForm) },
-      { title: "Conversioni", icon: ArrowLeftRight, href: "/conversioni" },
     ] },
     { title: "Altri moduli", items: regularForms.map(form => ({
       id: form.id, title: form.name, icon: ClipboardList, run: () => handleOpenForm(form),
@@ -1538,7 +1532,7 @@ export function StaffFormsViewer({
       )}
 
       {dailyCloseOpen && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-3 backdrop-blur-md sm:p-6">
+        <div className="cash-day fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-3 backdrop-blur-md sm:p-6">
           <section className="max-h-[94dvh] w-full max-w-3xl overflow-y-auto rounded-[32px] border border-white/10 bg-[#101014] text-white shadow-[0_36px_140px_rgba(0,0,0,.5)]">
             <header className="flex items-start justify-between gap-4 border-b border-white/10 px-5 py-5 sm:px-7">
               <div className="flex items-start gap-3">
@@ -1546,7 +1540,7 @@ export function StaffFormsViewer({
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#BCC9FF]">Contanti</p>
                   <h2 className="mt-1 text-2xl font-black">Chiusura giornaliera</h2>
-                  <p className="mt-1 text-sm font-semibold text-white/45">Salva i Controlli Cliente aperti, li confronta con Shopify e registra i contanti del giorno.</p>
+                  <p className="mt-1 text-sm font-semibold text-white/45">Salva i controlli aperti e confronta i contanti con Shopify.</p>
                 </div>
               </div>
               <button type="button" onClick={() => !dailyCloseSubmitting && setDailyCloseOpen(false)} className="grid size-10 shrink-0 place-items-center rounded-2xl border border-white/10 bg-white/5 text-white/55 transition hover:bg-white/10 hover:text-white" aria-label="Chiudi"><X className="size-5" /></button>
@@ -1703,7 +1697,7 @@ export function StaffFormsViewer({
         <GlobalFullscreenLayer className="bg-[#f6f4f5]">
           <form
             onSubmit={handlePickupSubmit}
-            className="pickup-workspace-light flex h-full w-full flex-col overflow-hidden bg-[#f6f4f5] text-slate-950"
+            className="cash-pickup pickup-workspace-light flex h-full w-full flex-col overflow-hidden bg-[#f6f4f5] text-slate-950"
           >
             <div className="flex-none border-b border-white/10 bg-white/[0.03] px-5 py-4 sm:px-7">
               <div className="mx-auto flex w-full max-w-[1900px] items-start justify-between gap-4">
@@ -2174,6 +2168,7 @@ export function StaffFormsViewer({
           isCashClosingForm && "cash-closing-workspace",
           isProfessionalWizardForm && "service-form-wizard-workspace",
           isProfessionalWizardForm && "service-form-wizard-light",
+          (isSelectedOrderForm || isInvoiceWorkspace || selectedForm.id === refundForm?.id || selectedForm.id === orderForm?.id || selectedForm.id === italianInvoiceForm?.id) && "cash-flow",
           isInvoiceWorkspace && "invoice-editorial-workspace",
           isCashClosingForm
             ? "overflow-y-auto bg-[#f4eff2]"
@@ -2216,6 +2211,7 @@ export function StaffFormsViewer({
                 </div>
                 <button
                   type="button"
+                  aria-label="Chiudi modulo"
                   onClick={() => !submitting && setSelectedForm(null)}
                     className={cn(
                       "grid size-10 shrink-0 place-items-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600",
@@ -2229,7 +2225,7 @@ export function StaffFormsViewer({
               {!success && visibleFields.length > 0 && (
                 <div className={cn("mt-5 space-y-3", isCashClosingForm && "mt-3", isProfessionalWizardForm && "xl:mt-12")}>
                   <div className="flex items-center justify-between text-[11px] font-bold text-slate-400">
-                    <span>Progresso compilazione</span>
+                    <span>Avanzamento</span>
                     <span>{isInvoiceWorkspace ? Math.round(answeredVisibleCount / visibleFields.length * 100) : progressPercentage}%</span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-slate-100">
@@ -2247,6 +2243,8 @@ export function StaffFormsViewer({
                       return (
                         <button
                           key={field.id}
+                          aria-current={isActive ? "step" : undefined}
+                          aria-label={field.label}
                           type="button"
                           onClick={() => {
                             setErrorMsg("");
@@ -3188,7 +3186,7 @@ export function StaffFormsViewer({
                             Invio in corso...
                           </>
                         ) : (
-                          isInvoiceWorkspace ? "Invia richiesta fattura" : "Invia Risposte"
+                          isInvoiceWorkspace ? "Invia richiesta fattura" : selectedForm.id === refundForm?.id ? "Invia richiesta di rimborso" : selectedForm.id === orderForm?.id ? "Invia ordine" : "Invia risposte"
                         )}
                       </button>
                     )}

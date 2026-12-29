@@ -4375,8 +4375,8 @@ position:relative;background:white!important;border:0!important;border-bottom:1p
   -webkit-mask-image:linear-gradient(to bottom,transparent 22px,#000 76px,#000 80%,transparent);
   mask-image:linear-gradient(to bottom,transparent 22px,#000 76px,#000 80%,transparent)
 }
-.brand-slot{position:absolute;top:63px;left:72.5%;margin:-26.68px 0 0 -58px;width:116px;height:auto;pointer-events:none}
-@media(max-width:1450px){.brand-slot{top:59px;left:68%;width:104px;margin:-23.92px 0 0 -52px}}
+.brand-slot{position:absolute;top:63px;left:min(68%, calc(100% - 480px));margin:-26.68px 0 0 -58px;width:116px;height:auto;pointer-events:none}
+@media(max-width:1450px){.brand-slot{top:59px;left:min(64%, calc(100% - 474px));width:104px;margin:-23.92px 0 0 -52px}}
 @media(max-width:1190px){.brand-slot{position:static;transform:none;width:88px;margin:0 auto 6px}}
 .brand-slot{aspect-ratio:500/230}
 @media(prefers-reduced-motion:no-preference){

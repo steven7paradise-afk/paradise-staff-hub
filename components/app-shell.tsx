@@ -436,7 +436,6 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
     sidebarItems = [
       { href: pcAppointmentsHref, label: "Appuntamenti", iconName: "CalendarDays", section: "", badge: undefined },
       { href: "/service-forms", label: "Cassa", iconName: "ReceiptText", section: "", badge: undefined },
-      { href: "/shopify-orders", label: "Ordini Shopify", iconName: "ShoppingCart", section: "", badge: undefined },
     ];
     if (activePcSalon === "repubblica" && !pcArrivalOnly) sidebarItems.push(hairStockItem);
     if (pcArrivalOnly) sidebarItems = sidebarItems.filter(item => item.href === pcAppointmentsHref);
