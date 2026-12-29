@@ -45,6 +45,7 @@ export function AppointmentsLiveRefresh({
       const source = new EventSource(`/api/appointments/events?${params}`);
       stream = source;
       source.addEventListener("open", () => { delay = 2000; });
+      source.addEventListener("payments.changed", () => window.dispatchEvent(new Event("staff:payment")));
       source.addEventListener("appointments.changed", (event: MessageEvent<string>) => {
         if (event.data) receiveRevision(event.data);
       });

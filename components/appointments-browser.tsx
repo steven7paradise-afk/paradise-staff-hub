@@ -1,4 +1,5 @@
 "use client";
+import { useVisitTimes } from "@/components/use-visit-times";
 import { appointmentVisits, shopifyNotesForVisits } from "@/lib/appointment-visits";
 import {
   normalizeAppointmentStatus,
@@ -11,14 +12,15 @@ import { endAppointmentWorkerSession } from "@/lib/appointment-logout";
 import { AppointmentsPinEntry } from "@/components/appointments-pin-entry";
 import { canWorkAcrossAppointmentLocations, suggestEmployeeForAppointmentSalon, appointmentOperatorInSalon, isAvailableAppointmentServiceWorker, appointmentStaffDisplayName, isAlwaysActiveAppointmentStaff, matchesAppointmentOwnerName, matchAppointmentEmployeeIds } from "@/lib/appointment-staff-access";
 import { restoreClientControlProducts } from "@/lib/client-control-products";
-import { WorkerServiceSections } from "./worker-service-sections";
+import { canDeleteServiceNote } from "@/lib/worker-service-sections";
+import { WorkerServiceSections } from "@/components/worker-service-sections";
 import { combinedWorkerServiceNote, reconcileWorkerServices, orderedServiceStaff, restoreWorkerServices, type WorkerServiceSection } from "@/lib/worker-service-sections";
-import { AppointmentWorkerConfirmation } from "./appointment-worker-confirmation";
+import { AppointmentWorkerConfirmation } from "@/components/appointment-worker-confirmation";
 import { isPastCompletedAppointment, hasRecentWorkerConfirmation, rememberWorkerConfirmation, workerConfirmationSessionStorage } from "@/lib/appointment-worker-confirmation";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { AppointmentsLiveRefresh } from "./appointments-live-refresh";
-import { AppointmentNoteDisclosure } from "./appointment-note-disclosure";
+import { AppointmentsLiveRefresh } from "@/components/appointments-live-refresh";
+import { AppointmentNoteDisclosure } from "@/components/appointment-note-disclosure";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
@@ -34,7 +36,7 @@ import {
   EyeOff,
   Mail,
   MapPin,
-  MessageSquare,
+  Building2, LogIn, Timer, NotebookPen, LockKeyhole, MessageSquare, MessageSquarePlus, MessageSquareText,
   MoreVertical,
   Phone,
   Search,
@@ -68,17 +70,18 @@ import {
 import { resolveDrivePhotoUrl } from "@/lib/photo-url";
 import { appointmentSalonSlugFromName, appointmentSalonUrl, isCashierAppointmentSalon, normalizeAppointmentAgendaSalon } from "@/lib/appointment-salon-url";
 import { appointmentDateKey, initialAppointmentDateFilter, isAppointmentDateKey } from "@/lib/appointment-date";
-import { AppointmentSignModal } from "./appointment-sign-modal";
+import { AppointmentSignModal } from "@/components/appointment-sign-modal";
 import { GlobalFullscreenLayer } from "@/components/global-fullscreen-layer";
 import { AppointmentPaymentNotice, AppointmentPaymentHistory } from "@/components/appointment-payment-notice";
 import { clientControlParagraph, clientControlServiceSentence } from "@/lib/client-control-summary";
-import serviceDetailsStyles from "./service-details.module.css";
-import canceledStyles from "./appointments-canceled.module.css";
+import serviceDetailsStyles from "@/components/service-details.module.css";
+import canceledStyles from "@/components/appointments-canceled.module.css";
 import { AppointmentsAdminUnlock } from "@/components/appointments-admin-unlock";
 import { CLIENT_CONTROL_FIELD_IDS } from "@/lib/client-control-form";
 import { isLikelySameCustomerEmail } from "@/lib/shopify-customer-match";
 import { compareCanceledAppointmentsLast } from "@/lib/appointment-order";
 import { overlappingAppointmentsByWorker } from "@/lib/appointment-overlap";
+import { AgendaBrand } from "./agenda-brand";
 import { RepubblicaAgendaToolbar } from "./repubblica-agenda-toolbar";
 import { uniqueAppointmentPayment, appointmentDayPayments, canCorrectAppointmentClient } from "@/lib/appointment-payment-match";
 import {
@@ -511,9 +514,9 @@ const appointmentStatusLabels: Record<AppointmentStatusValue, string> = {
   RIPROGRAMMATO: "Riprogrammato",
   NON_PRESENTATO: "Non presentato",
   INIZIATO: "In lavorazione",
-  IN_ATTESA: "Arrivata",
+  IN_ATTESA: "Arrivato",
   COMPLETATO: "Completato",
-  ARRIVATO_IN_RITARDO: "Arrivata",
+  ARRIVATO_IN_RITARDO: "Arrivato",
   PAGATO: "Confermato",
 };
 
@@ -1139,6 +1142,16 @@ function formatAppointmentTimer(totalSeconds: number) {
     .join(":");
 }
 
+function ServiceOverrun({until}:{until:number}) {
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{
+    const interval=window.setInterval(()=>setNow(Date.now()),15000);
+    return ()=>window.clearInterval(interval);
+  },[]);
+  const minutes=Math.floor((now-until)/60000);
+  return minutes>0 ? <div className="visit-warning"><Timer size={14}/>+{minutes} min sul previsto</div> : null;
+}
+
 function LiveAppointmentTimer({
   startedAt,
   elapsedSeconds = 0,
@@ -1165,7 +1178,8 @@ function LiveAppointmentTimer({
     return () => window.clearInterval(interval);
   }, [startedAt, elapsedSeconds]);
 
-  return <>{formatAppointmentTimer(currentElapsed)}</>;
+  const value = formatAppointmentTimer(currentElapsed);
+  return <span className="running-time">{value.slice(0,-2)}<span key={value}>{value.slice(-2)}</span></span>;
 }
 
 function LiveAppointmentDelay({ startDate, dateKey, showWaitingWarning }: {
@@ -1211,8 +1225,10 @@ function LiveAppointmentDelay({ startDate, dateKey, showWaitingWarning }: {
   return <span className="font-bold text-[#8A4B0F]">Ritardo · {delay.minutes} min</span>;
 }
 
-function AppointmentArrivalTiming({ arrivedAt, startDate, dateKey, waiting, showWaitingWarning }: {
+function AppointmentArrivalTiming({ arrivedAt, paidAt, unavailable, startDate, dateKey, waiting, showWaitingWarning }: {
   arrivedAt: string | null;
+  paidAt?: string;
+  unavailable: boolean;
   startDate: string;
   dateKey: string;
   waiting: boolean;
@@ -1225,12 +1241,27 @@ function AppointmentArrivalTiming({ arrivedAt, startDate, dateKey, waiting, show
     return showWaitingWarning ? delay : null;
   }
   const early = Date.parse(arrivedAt) < Date.parse(startDate);
+  if (paidAt && Date.parse(paidAt) >= Date.parse(arrivedAt)) {
+    const minutes = Math.floor((Date.parse(paidAt)-Date.parse(arrivedAt))/60000);
+    const duration = minutes < 1 ? "meno di 1 min" : [minutes >= 60 && Math.floor(minutes/60)+" h", minutes%60 > 0 && minutes%60+" min"].filter(Boolean).join(" ");
+    return <span className="visit-receipt" title={"Arrivo alle "+formatTime(arrivedAt)}>
+
+      <small className="receipt-info"><span title="Ora di arrivo"><LogIn size={13} aria-hidden="true"/><span className="time-label">Arrivo</span> <time dateTime={arrivedAt}>{formatTime(arrivedAt)}</time></span><span title="Durata della visita"><Timer size={13} aria-hidden="true"/><span className="time-label">Durata</span> {duration}</span></small>
+      {early && <small>In anticipo</small>}{delay}
+    </span>;
+  }
   return (
     <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium tabular-nums text-[#594653]">
       <span className="inline-flex items-center gap-1">
-        <Clock3 aria-hidden="true" className="size-3.5" />
-        Arrivata alle <time dateTime={arrivedAt}>{formatTime(arrivedAt)}</time>
+        <LogIn aria-hidden="true" className="size-3.5" />
+        Arrivo <time dateTime={arrivedAt}>{formatTime(arrivedAt)}</time>
       </span>
+      {appointmentDateKey(new Date(arrivedAt)) === appointmentDateKey() ? (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#301D2B] px-2.5 py-1 font-semibold text-white" title="Dall’arrivo al pagamento, inclusa l’attesa">
+          <span className="size-1.5 rounded-full bg-[#FFBADA]" /> <Timer size={13} aria-hidden="true"/><span>Dall’arrivo</span> <LiveAppointmentTimer startedAt={arrivedAt} />
+          {unavailable && <span>· Pagamento da verificare</span>}
+        </span>
+      ) : <span>Pagamento non verificato</span>}
       {early ? <span className="rounded-full bg-[#DFF1E6] px-2 py-0.5 font-bold text-[#2B6248]">In anticipo</span> : null}
       {delay}
     </span>
@@ -1718,7 +1749,7 @@ export function AppointmentsBrowser({
     // Refresh data without resetting the operator's date, filters or open order.
     if (repubblicaBoard || selectedBookingId || isFilterModalOpen || isDatePickerOpen) return;
     const timer = window.setInterval(() => {
-      if (document.hidden || document.querySelector('dialog[open], [role="dialog"]')) return;
+      if (document.hidden || document.querySelector('.agenda-client, dialog[open], [role="dialog"]')) return;
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && (focused.matches("input, textarea, select") || focused.isContentEditable)) return;
       router.refresh();
@@ -1830,7 +1861,17 @@ export function AppointmentsBrowser({
   const [editingClientIdentity, setEditingClientIdentity] = useState(false);
   const clientControlRequestRef = useRef<AbortController | null>(null);
 
-  function closeClientControl() {
+  const closingPanel = useRef(false);
+  async function closeClientControl() {
+    if (closingPanel.current) return;
+    const panel = document.querySelector<HTMLElement>(".agenda-client:has(.duo)");
+    if (panel?.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      closingPanel.current = true;
+      panel.inert = true;
+      const exit = panel.animate([{opacity:1,transform:"none"},{opacity:0,transform:"translateY(9px) scale(.993)"}],{duration:145,easing:"ease-in",fill:"forwards"});
+      await exit.finished.catch(()=>{});
+      closingPanel.current = false;
+    }
     flushClientControlDraft();
     clientControlRequestRef.current?.abort();
     clientControlRequestRef.current = null;
@@ -1928,6 +1969,8 @@ export function AppointmentsBrowser({
   const clientControlAutoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clientControlAutoSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const clientControlPendingSaveRef = useRef<(() => Promise<void>) | null>(null);
+  const [draftStatus, setDraftStatus] = useState("Auto");
+  const draftRevision = useRef(0);
   const clientControlObservedDraftRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -2928,16 +2971,17 @@ export function AppointmentsBrowser({
     saveAsDraft = false,
     formOverride?: ClientControlAppointmentForm,
     keepOpen = false,
+    revision?: number,
   ) {
     const formToSubmit = formOverride ?? clientControlForm;
     if (formToSubmit.bookingId && !clientControlHistoryLoaded) return;
-    if (!keepOpen) setClientControlLastSave(null);
-    if (!saveAsDraft && clientControlAutoSaveTimerRef.current) {
+    if (!keepOpen) { setClientControlLastSave(null); setDraftStatus("Auto"); }
+    if (!keepOpen && clientControlAutoSaveTimerRef.current) {
       clearTimeout(clientControlAutoSaveTimerRef.current);
       clientControlAutoSaveTimerRef.current = null;
       clientControlPendingSaveRef.current = null;
     }
-    setClientControlMessage(null);
+    if (!keepOpen) setClientControlMessage(null);
     if (
       !saveAsDraft &&
       !formToSubmit.clientName.trim()
@@ -2958,10 +3002,10 @@ export function AppointmentsBrowser({
       });
       return;
     }
-    setClientControlSubmitting(true);
+    if (!keepOpen) setClientControlSubmitting(true);
     try {
       // A queued older draft must finish before the explicit confirmation.
-      if (!saveAsDraft) await clientControlAutoSaveQueueRef.current.catch(() => undefined);
+      if (!keepOpen) await clientControlAutoSaveQueueRef.current.catch(() => undefined);
       const customGrammiVal = selectedGrammi === "custom" ? customGrammiInput : selectedGrammi;
       const customFasceVal = selectedFasce === "custom" ? customFasceInput : selectedFasce;
 
@@ -3011,6 +3055,15 @@ export function AppointmentsBrowser({
         throw new Error(data?.error || "Errore durante il salvataggio.");
 
       acknowledgeAgendaRevision(data?.agendaRevision);
+      // A background draft must not reopen payment prompts or reload the history.
+      if (keepOpen && revision !== draftRevision.current) return;
+      if (keepOpen && !data?.warning) {
+        setDraftStatus("Salvato");
+        if (clientControlFormRef.current.bookingId === formToSubmit.bookingId) {
+          setClientControlMessage(current => current?.type === "error" ? null : current);
+        }
+        return;
+      }
       const savedOperation = data?.operation === "updated" ? "updated" : "created";
       const clientName = formToSubmit.clientName || "Cliente";
       const targetBookingId = formToSubmit.bookingId || selectedBooking?.id;
@@ -3103,7 +3156,7 @@ export function AppointmentsBrowser({
         return;
       }
 
-      if (targetBookingId) {
+      if (!keepOpen && targetBookingId) {
         const historyResponse = await fetch(
           `/api/appointments/comments?bookingId=${encodeURIComponent(targetBookingId)}${targetBooking?.bookingStr ? `&orderName=${encodeURIComponent(targetBooking.bookingStr)}` : ""}${formToSubmit.clientName ? `&clientName=${encodeURIComponent(formToSubmit.clientName)}` : ""}`,
           { cache: "no-store" },
@@ -3124,7 +3177,7 @@ export function AppointmentsBrowser({
         text: errMsg,
       });
     } finally {
-      setClientControlSubmitting(false);
+      if (!keepOpen) setClientControlSubmitting(false);
     }
   }
 
@@ -3133,8 +3186,10 @@ export function AppointmentsBrowser({
     if (clientControlAutoSaveTimerRef.current) {
       clearTimeout(clientControlAutoSaveTimerRef.current);
     }
-    clientControlPendingSaveRef.current = () => submitClientControlForm(undefined, true, nextForm, true);
-    clientControlAutoSaveTimerRef.current = setTimeout(flushClientControlDraft, 500);
+    const revision = ++draftRevision.current;
+    setDraftStatus("Salvo…");
+    clientControlPendingSaveRef.current = () => submitClientControlForm(undefined, true, nextForm, true, revision);
+    clientControlAutoSaveTimerRef.current = setTimeout(flushClientControlDraft, 1000);
   }
 
   function flushClientControlDraft() {
@@ -3153,6 +3208,8 @@ export function AppointmentsBrowser({
   // Observe the complete editable draft, not only checkbox clicks or field blur.
   useEffect(() => {
     if (!clientControlOpen || clientControlLoading || !clientControlHistoryLoaded) {
+      draftRevision.current++;
+      setDraftStatus("Auto");
       clientControlObservedDraftRef.current = null;
       return;
     }
@@ -3197,7 +3254,6 @@ export function AppointmentsBrowser({
   function saveClientIdentityAndSearchPayment() {
     if (!canCorrectClientIdentity) return;
     const nextForm = clientControlFormRef.current;
-    scheduleClientControlDraft(nextForm);
     setEditingClientIdentity(false);
     setShowShopifyOrdersPanel(false);
     setShowTodayOrdersDropdown(false);
@@ -3392,6 +3448,42 @@ export function AppointmentsBrowser({
     teamByBooking,
   ]);
 
+  const [pcActiveWorker, setPcActiveWorker] = useState<ActivePcWorker | null>(
+    initialPcWorkerName
+      ? { id: "kiosk-selected-worker", name: initialPcWorkerName, locationName: "", status: "IN", arrivalOnly }
+      : null,
+  );
+  const isArrivalOnly = isPC ? Boolean(pcActiveWorker?.arrivalOnly) : arrivalOnly;
+  const arrivalOnlyToday = isArrivalOnly ? appointmentDateKey() : null;
+  const canManageParadiseNotes = allowParadiseNotes && !isArrivalOnly;
+  const visitTimes = useVisitTimes(initialBookings.flatMap((booking): [string,string][] => {
+    const change = visibleAppointmentStatusChange(statusByBooking[booking.id], booking.savedStatusUpdatedAt);
+    const start = change ? change.arrivedAt : booking.arrivedAt;
+    return start && Number.isFinite(Date.parse(start)) && !booking.isCanceled ? [[booking.id,start]] : [];
+  }));
+
+  function verifiedPaymentTime(booking: AppointmentRecord) {
+    const change = getBookingStatusChange(booking);
+    const start = change ? change.arrivedAt : booking.arrivedAt;
+    const end = visitTimes.ends[booking.id];
+    return !booking.isCanceled && start && end?.arrivedAt === start && Date.parse(end.paidAt) >= Date.parse(start)
+      ? end.paidAt : undefined;
+  }
+
+  const pendingReasons = useMemo(() => {
+    const reasons = new Map<string,string>();
+    for (const booking of bookingsBeforeStatus) {
+      if (booking.isCanceled || getBookingStatus(booking)!=="COMPLETATO") continue;
+      const note = (!booking.noteLocked && (canManageParadiseNotes || booking.noteSharing) &&
+        (paradiseNotes[booking.id] ?? booking.paradiseNote)?.trim()) || visitShopifyNotes[booking.id]?.trim();
+      const payment = verifiedPaymentTime(booking);
+      if (!payment || !note) reasons.set(booking.id, !payment && !note ? "Nota e pagamento da verificare" : !payment ? "Pagamento da verificare" : "Nota mancante");
+    }
+    return reasons;
+  },[bookingsBeforeStatus,visitTimes.ends,paradiseNotes,visitShopifyNotes,statusByBooking,canManageParadiseNotes]);
+  const pendingCount = appointmentVisits(bookingsBeforeStatus.filter(b=>pendingReasons.has(b.id) &&
+    (!filterHour || bookingHours.get(b.id)===filterHour))).length;
+
   const bookingsBeforeHour = useMemo(() => {
     if (normalizedSearch && !repubblicaBoard) return bookingsBeforeStatus;
     const bookingScope = showCanceled
@@ -3403,6 +3495,7 @@ export function AppointmentsBrowser({
 
     return bookingScope.filter((booking) => {
       const status = getBookingStatus(booking);
+      if (filterStatus === "DA_COMPLETARE") return pendingReasons.has(booking.id);
       if (filterStatus === "ANNULLATO") return booking.isCanceled;
       if (filterStatus === "ARRIVATA") {
         return status === "IN_ATTESA" || status === "INIZIATO" || status === "ARRIVATO_IN_RITARDO";
@@ -3410,7 +3503,7 @@ export function AppointmentsBrowser({
       if (filterStatus === "IN_ATTESA") return normalizeAppointmentStatus(status) === "IN_ATTESA";
       return status === filterStatus || (repubblicaBoard && filterStatus === "PRENOTATO" && status === "PAGATO");
     });
-  }, [bookingsBeforeStatus, filterStatus, normalizedSearch, repubblicaBoard, showCanceled, statusByBooking]);
+  }, [pendingReasons, bookingsBeforeStatus, filterStatus, normalizedSearch, repubblicaBoard, showCanceled, statusByBooking]);
 
   const cashierVisits = useMemo(() => isRepubblicaCashier
     ? appointmentVisits(bookingsBeforeStatus.filter((booking) => !booking.isCanceled))
@@ -3514,14 +3607,6 @@ export function AppointmentsBrowser({
     role: string;
   } | null>(null);
   const [pcScreenLocked, setPcScreenLocked] = useState(isPC && !initialPcWorkerName);
-  const [pcActiveWorker, setPcActiveWorker] = useState<ActivePcWorker | null>(
-    initialPcWorkerName
-      ? { id: "kiosk-selected-worker", name: initialPcWorkerName, locationName: "", status: "IN", arrivalOnly }
-      : null,
-  );
-  const isArrivalOnly = isPC ? Boolean(pcActiveWorker?.arrivalOnly) : arrivalOnly;
-  const arrivalOnlyToday = isArrivalOnly ? appointmentDateKey() : null;
-  const canManageParadiseNotes = allowParadiseNotes && !isArrivalOnly;
   const effectivePcWorkerName = pcActiveWorker?.name || initialPcWorkerName;
   const confirmationOperator = isPC ? pcActiveWorker : currentUser;
   const confirmationOperatorKey = confirmationOperator
@@ -3907,8 +3992,12 @@ export function AppointmentsBrowser({
     if (booking.isCanceled) return null;
     const change = getBookingStatusChange(booking);
     const status = change?.status ?? getDefaultAppointmentStatus(booking);
+    if (status === "NON_PRESENTATO" || status === "RIPROGRAMMATO") return null;
+    const start = change ? change.arrivedAt : booking.arrivedAt ?? null;
     return <AppointmentArrivalTiming
-      arrivedAt={change ? change.arrivedAt : booking.arrivedAt ?? null}
+      arrivedAt={start}
+      paidAt={verifiedPaymentTime(booking)}
+      unavailable={visitTimes.unavailable}
       startDate={booking.startDate}
       dateKey={getBookingDateKey(booking)}
       waiting={normalizeAppointmentStatus(status) === "IN_ATTESA"}
@@ -4791,6 +4880,36 @@ export function AppointmentsBrowser({
     };
   }, [showWorkerNavigation, workerCount]);
 
+  const pan = useRef<{id:number,x:number,y:number,left:number,active:boolean}|null>(null);
+  useEffect(() => {
+    if (repubblicaBoard && boardScrollContainerRef.current) boardScrollContainerRef.current.scrollLeft = 0;
+  }, [filterStaff, showEmptyBoardWorkers, repubblicaBoard]);
+
+  function beginPan(e: React.PointerEvent<HTMLDivElement>) {
+    if (!repubblicaBoard || e.pointerType !== "mouse" || e.button !== 0 ||
+        (e.target as Element).closest("button,header,a,input,[draggable=true]")) return;
+    pan.current = {id:e.pointerId,x:e.clientX,y:e.clientY,left:e.currentTarget.scrollLeft,active:false};
+  }
+  function movePan(e: React.PointerEvent<HTMLDivElement>) {
+    const start = pan.current;
+    if (!start || start.id !== e.pointerId || !(e.buttons & 1)) return;
+    const dx = e.clientX-start.x;
+    const board = e.currentTarget;
+    if (!start.active) {
+      if (Math.abs(dx)<6 || Math.abs(dx)<Math.abs(e.clientY-start.y)) return;
+      cancelBoardLongPress();
+      start.active = true;
+      board.setPointerCapture(e.pointerId);
+      board.dataset.panning = "true";
+    }
+    board.scrollLeft = start.left-dx;
+  }
+  function endPan(e: React.PointerEvent<HTMLDivElement>) {
+    if (pan.current?.id !== e.pointerId) return;
+    pan.current = null;
+    delete e.currentTarget.dataset.panning;
+  }
+
   function scrollAppointmentBoard(direction: "left" | "right") {
     const board = boardScrollContainerRef.current;
     if (!board) return;
@@ -4895,7 +5014,7 @@ export function AppointmentsBrowser({
           </span>
         ) : null}
         {renderArrivalTiming(booking)}
-        {status === "INIZIATO" ? (
+        {!(timing ? timing.arrivedAt : booking.arrivedAt) && status === "INIZIATO" ? (
           <div className="mt-1 inline-flex w-fit items-center gap-2 rounded-[14px] border border-[#E5C1D4] bg-[linear-gradient(135deg,#211820,#38212F)] px-3 py-2 text-white shadow-[0_8px_20px_rgba(54,24,42,0.16)]">
             <span className="grid size-7 place-items-center rounded-full bg-white/10 text-[#FFB9D8]">
               <Clock3 className="size-4" />
@@ -4913,7 +5032,7 @@ export function AppointmentsBrowser({
             </span>
           </div>
         ) : null}
-        {status !== "INIZIATO" && elapsedSeconds > 0 ? (
+        {!(timing ? timing.arrivedAt : booking.arrivedAt) && status !== "INIZIATO" && elapsedSeconds > 0 ? (
           <span className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full border border-black/8 bg-white px-2.5 py-1 text-[10px] font-black text-black/55">
             <Clock3 className="size-3.5 text-[#B83D7F]" />
             Tempo trascorso {formatAppointmentTimer(elapsedSeconds)}
@@ -5138,6 +5257,14 @@ export function AppointmentsBrowser({
   const agendaDateHeading = dateFilter.from === dateFilter.to
     ? new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long" }).format(dateFromLocalKey(dateFilter.from) || anchorDate)
     : agendaDateLabel;
+  const shiftToggle = repubblicaBoard && (
+    <button className="shift-choice" type="button" aria-pressed={!showEmptyBoardWorkers}
+      title="Mostra o nascondi il personale fuori turno senza appuntamenti"
+      onClick={() => setShowEmptyBoardWorkers(value => !value)}>
+      {showEmptyBoardWorkers ? <EyeOff size={17}/> : <Eye size={17}/>}
+      <span>{showEmptyBoardWorkers ? "Nascondi" : "Mostra"}<br/> fuori turno</span>
+    </button>
+  );
   const agendaWorkerOptions = boardActiveStaff.map(({ id, name }) => ({ value: id, label: name }));
   const confirmedBookingsCount = hourScopedBookings.filter(
     (booking) => !booking.isCanceled && getBookingStatus(booking) === "PRENOTATO",
@@ -5164,6 +5291,7 @@ export function AppointmentsBrowser({
         (booking) => booking.id === clientControlForm.bookingId,
       ) || null
     : null;
+  const detailPaymentTime = clientControlBooking && verifiedPaymentTime(clientControlBooking);
   const clientControlBookingTeam = getBookingTeam(clientControlBooking);
   const clientControlBookingStatus = clientControlBooking
     ? getBookingStatus(clientControlBooking)
@@ -5226,8 +5354,7 @@ export function AppointmentsBrowser({
       {clientControlOpen ? (
         <div className="agenda-client fixed inset-0 z-[120] isolate bg-white text-[#171717]">
           <div
-            className="client-scroll relative z-10 h-dvh w-full overflow-y-auto overscroll-contain"
-            onBlurCapture={() => scheduleClientControlDraft(clientControlFormRef.current)}
+            className="duo client-scroll relative z-10 h-dvh w-full overflow-y-auto overscroll-contain"
           >
             {/* Scrollable Content */}
               <div className="client-layout mx-auto w-full max-w-[1480px]">
@@ -5240,13 +5367,13 @@ export function AppointmentsBrowser({
               {/* Riepilogo ordinato della card appuntamento (Compact Official View) */}
               <section className="agenda-summary overflow-hidden rounded-[22px] border border-[#DDE2E7] bg-white shadow-[0_8px_30px_rgba(15,23,42,0.06)]">
                 <div className="client-identity">
-                  <div className="client-profile">
+                  <div className="client-profile" data-status={clientControlBookingStatus}>
                     <div className="client-avatar" aria-hidden="true">
                       {maskClientPrivacy || !clientControlForm.clientName ? <User className="size-6" /> : getInitials(clientControlForm.clientName)}
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-medium">Scheda cliente</span>
+                        
                         {clientControlBookingStatus ? (
                           <span
                             className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${["INIZIATO", "PAGATO"].includes(clientControlBookingStatus) ? "border-slate-200 bg-slate-100 text-slate-700" : appointmentStatusClasses[clientControlBookingStatus]}`}
@@ -5255,6 +5382,7 @@ export function AppointmentsBrowser({
                           </span>
                         ) : null}
                       </div>
+                      {detailPaymentTime && <p className="detail-payment">Pagato alle <time dateTime={detailPaymentTime}>{formatTime(detailPaymentTime)}</time></p>}
                       <h3 className="mt-0.5 text-base font-semibold text-[#1F1F1F]">
                         {maskClientPrivacy ? maskClientName(clientControlForm.clientName) : (clientControlForm.clientName || "Cliente non indicata")}
                       </h3>
@@ -5396,10 +5524,7 @@ export function AppointmentsBrowser({
                   <div className="min-w-0 bg-white p-3 sm:p-3.5">
                     <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-black/40">
                       <Sparkles className="size-3.5 text-[#334155]" />
-                      Servizio
-                    </p>
-                    <p className="mt-1 text-sm font-semibold leading-snug text-[#1F1F1F]">
-                      {clientControlForm.serviceTitle || "Servizio non indicato"}
+                      Prenotazione
                     </p>
                     <p className="mt-0.5 text-[11px] font-bold text-black/50">
                       {clientControlBooking?.bookingType === "store-no-checkout" ? "Senza checkout online" : clientControlBooking?.bookingType || "Prenotazione regolare"}
@@ -5422,31 +5547,11 @@ export function AppointmentsBrowser({
                     ) : null}
                   </div>
 
-                  <div className="min-w-0 bg-white p-3 sm:p-3.5">
-                    <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-black/40">
-                      <UsersRound className="size-3.5 text-[#334155]" />
-                      Collaboratrice
-                    </p>
-                    <p className="mt-1 line-clamp-2 text-xs font-semibold text-[#1F1F1F]">
-                      {clientControlBookingTeam.map((mate) => mate.name).join(", ") ||
-                        filteredClientControlEmployees
-                          .filter((employee) => clientControlForm.staffIds.includes(employee.id))
-                          .map((employee) => employee.name)
-                          .join(", ") ||
-                        "Non assegnata"}
-                    </p>
-                  </div>
                 </div>
-              </section>
-
-
-
-              <div inert={!clientControlHistoryLoaded} className="client-work space-y-4">
-              {/* Compact payment notice; history only opens on request. */}
-              <div className="client-payments">
+              <div className="client-payments" inert={!clientControlHistoryLoaded}>
                 <AppointmentPaymentNotice
                   key={clientControlForm.bookingId || "client"}
-                  payments={dayClientPayments}
+                  payments={dayClientPayments} verifiedVisit={Boolean(detailPaymentTime)}
                   loading={loadingTodayOrders}
                   selectedOrder={selectedShopifyNoteOrder}
                   disabled={clientControlLoading || !clientControlHistoryLoaded || clientControlSubmitting}
@@ -5459,16 +5564,16 @@ export function AppointmentsBrowser({
                   }}
                 />
 
-                <div className="flex flex-wrap items-center gap-2 pb-2 text-xs text-slate-600">
+                {(selectedShopifyNoteOrder || dayClientPayments.length > 0) && <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                   <p>{selectedShopifyNoteOrder
-                    ? `Ordine #${selectedShopifyNoteOrder.replace(/^#/, "")} confermato per la nota. Premi “Conferma controllo” per inviarla a Shopify.`
-                    : "Alla conferma, la nota sarà scritta su tutti i pagamenti della cliente di questa giornata."}</p>
+                    ? `Alla conferma, nota sull’ordine #${selectedShopifyNoteOrder.replace(/^#/, "")}.`
+                    : "Alla conferma, nota su tutti i pagamenti del giorno."}</p>
                   {selectedShopifyNoteOrder ? <button type="button"
                     disabled={clientControlSubmitting || clientControlLoading || !clientControlHistoryLoaded}
                     onClick={() => setSelectedShopifyNoteOrder("")}
                     className="min-h-10 rounded-lg border border-slate-200 px-3 font-semibold hover:bg-slate-50 disabled:opacity-50"
                   >Usa tutti i pagamenti del giorno</button> : null}
-                </div>
+                </div>}
 
                 {showShopifyOrdersPanel ? (
                 <AppointmentPaymentHistory customer={maskClientPrivacy ? maskClientName(clientControlForm.clientName) : clientControlForm.clientName} onClose={() => { setShowShopifyOrdersPanel(false); setShowTodayOrdersDropdown(false); }}>
@@ -5770,18 +5875,23 @@ export function AppointmentsBrowser({
                 ) : null}
               </div>
 
+              </section>
+
+
+
+              <div inert={!clientControlHistoryLoaded} className="client-work">
+              <div className="visit-scroll">
+              <div className="client-bar">
+              <div className="duo-title">
+                <span>Appuntamento</span>
+                <h2>{clientControlForm.serviceTitle || "Servizio"}</h2>
+              </div>
               {/* Collaboratrice */}
               <div className="client-team">
                 <div className="relative block">
-                  <span className="mb-1 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-black/50">
-                    <User className="size-3.5 text-[#334155]" /> Collaboratrice
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setIsStaffDropdownOpen((prev) => !prev)}
-                    aria-expanded={isStaffDropdownOpen}
-                    className="flex min-h-[76px] w-full items-center justify-between gap-3 rounded-2xl border border-[#DDE2E7] bg-white px-3.5 py-2.5 text-left outline-none shadow-2xs transition hover:border-[#DDE2E7] hover:bg-[#F8FAFC] focus-visible:border-[#334155] focus-visible:ring-2 focus-visible:ring-[#334155]/20"
-                  >
+                  <button type="button" className="client-team-toggle"
+                    onClick={() => setIsStaffDropdownOpen(prev => !prev)}
+                    aria-expanded={isStaffDropdownOpen}>
                     <span className="flex min-w-0 items-center gap-3">
                       <span className="flex shrink-0 -space-x-2">
                         {clientControlEmployeeOptions
@@ -5790,7 +5900,7 @@ export function AppointmentsBrowser({
                           .map((employee) => (
                             <span
                               key={employee.id}
-                              className="grid size-11 place-items-center overflow-hidden rounded-full border-2 border-white bg-[#E5E7EB] text-xs font-semibold text-[#334155] shadow-sm"
+                              className="client-team-avatar"
                             >
                               {employee.photoUrl ? (
                                 <img
@@ -5810,21 +5920,10 @@ export function AppointmentsBrowser({
                         ) : null}
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold text-[#1F1F1F]">
-                          {clientControlForm.staffIds.length
-                            ? clientControlEmployeeOptions
-                                .filter((employee) => clientControlForm.staffIds.includes(employee.id))
-                                .map((employee) => employee.name)
-                                .join(", ")
-                            : "Seleziona collaboratrice"}
-                        </span>
-                        <span className="mt-0.5 block text-[10px] font-bold text-black/45">
-                          {savingTeamIds.has(clientControlForm.bookingId ?? "")
-                            ? "Salvataggio staff in corso…"
-                            : clientControlForm.staffIds.length
-                            ? `${clientControlForm.staffIds.length} ${clientControlForm.staffIds.length === 1 ? "persona selezionata" : "persone selezionate"}`
-                            : "Tocca per vedere le foto del personale"}
-                        </span>
+                        <span className="client-bar-label">Operatore{clientControlForm.staffIds.length > 1 ? ` · ${clientControlForm.staffIds.length}` : ""}</span>
+                        <strong className="block truncate text-sm">
+                          {clientControlEmployeeOptions.filter(employee => clientControlForm.staffIds.includes(employee.id)).map(employee => employee.name).join(", ") || "Seleziona personale"}
+                        </strong>
                       </span>
                     </span>
                     {savingTeamIds.has(clientControlForm.bookingId ?? "") ? (
@@ -5908,6 +6007,8 @@ export function AppointmentsBrowser({
                 </div>
               </div>
 
+              </div>
+
               {/* Details for 1° Ordine (Acconto) if available */}
               {showManualShopifyCorrection && showShopifyOrdersPanel && selectedOrderDetails && (
                 <div className="rounded-[24px] border border-[#DDE2E7] bg-gradient-to-r from-[#F8FAFC] to-[#F1F5F9] p-4 sm:p-5 shadow-2xs space-y-2.5">
@@ -5988,27 +6089,13 @@ export function AppointmentsBrowser({
 
               {/* Sezione Dettagli del Servizio direttamente integrata nella schermata principale */}
               <section aria-labelledby="service-details-heading" className={serviceDetailsStyles.section}>
-                <div className={serviceDetailsStyles.header}>
-                  <div className="flex items-center gap-3.5">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#F1F5F9] text-[#334155]">
-                      <Pencil className="size-5" />
-                    </span>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 id="service-details-heading" className="text-lg font-bold text-[#1E293B]">Dettagli del servizio</h3>
-                      </div>
-                      <p className="mt-0.5 text-xs font-bold text-black/50">
-                        La nota si aggiorna con i servizi selezionati.
-                      </p>
-                    </div>
-                  </div>
-                  <span role="status" className={`inline-flex items-center gap-2 text-xs font-semibold ${clientControlMessage?.type === "error" ? "text-red-700" : "text-neutral-600"}`}>
-                    {clientControlSubmitting ? <Loader2 className="size-4 animate-spin" /> : <Cloud className="size-4" />}
-                    {clientControlSubmitting ? "Salvataggio in corso…" : clientControlMessage?.type === "error" ? "Salvataggio da verificare" : "Salvataggio automatico"}
-                  </span>
-                </div>
-
                 <WorkerServiceSections
+                  saveStatus={<span role="status" className={`inline-flex items-center gap-1 text-xs font-semibold ${clientControlMessage?.type === "error" ? "text-red-700" : "text-neutral-600"}`}>
+                    <Cloud className="size-4" />
+                    {clientControlSubmitting ? "Salvo…" : clientControlMessage?.type === "error" ? "Da verificare" : draftStatus}
+                  </span>}
+                  teamShown
+                  canDeleteNote={!isPC && canDeleteServiceNote(currentUser?.role)}
                   key={clientControlForm.bookingId}
                   serviceDate={initialBookings.find(booking => booking.id === clientControlForm.bookingId)?.startDate}
                   officeNote={String(paradiseNotes[clientControlForm.bookingId || ""] || initialBookings.find(booking => booking.id === clientControlForm.bookingId)?.paradiseNote || "")}
@@ -6023,47 +6110,33 @@ export function AppointmentsBrowser({
                     notes: sections.some(section => section.services.length || section.details.length),
                   }))}
                 />
+
+                {clientControlMessage && (
+                  <p role={clientControlMessage.type === "error" ? "alert" : "status"} className={`mx-4 mb-3 rounded-xl px-4 py-3 text-sm font-semibold ${clientControlMessage.type === "error" ? "bg-red-50 text-red-800" : "bg-pink-50 text-pink-900"}`}>
+                    {clientControlMessage.text}
+                  </p>
+                )}
               </section>
+              </div>
+                <footer className="client-actions">
+                  <button type="button" onClick={closeClientControl} aria-label="Torna indietro">
+                    <ChevronLeft size={18} /><span>Indietro</span>
+                  </button>
+                  <button type="button" onClick={() => void submitClientControlForm(undefined, true)}
+                    disabled={clientControlSubmitting || clientControlLoading || !clientControlHistoryLoaded}>
+                    <Save size={16} />
+                    {clientControlLastSave === "draft" ? "Bozza salvata" : "Salva bozza"}
+                  </button>
+                  <button type="button" data-agenda-confirm onClick={() => void submitClientControlForm()}
+                    disabled={clientControlSubmitting || clientControlLoading || !clientControlHistoryLoaded}
+                    aria-label="Conferma controllo">
+                    <Check size={17} />
+                    {clientControlLastSave === "confirmed" ? "Salvato" : "Conferma"}
+                  </button>
+                </footer>
 
-              {clientControlMessage ? (
-                <p role={clientControlMessage.type === "error" ? "alert" : "status"} className={`rounded-xl border px-4 py-3 text-sm font-semibold ${clientControlMessage.type === "error" ? "border-red-200 bg-red-50 text-red-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>{clientControlMessage.text}</p>
-              ) : null}
               </div>
               </div>
-
-            {/* Footer Actions */}
-            <div className="client-actions shrink-0 border-t border-neutral-200 bg-white px-5 py-4 shadow-[0_-8px_24px_rgba(17,17,17,0.04)] sm:px-8 lg:px-14">
-              <div className="mx-auto flex w-full max-w-[1480px] flex-wrap items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={closeClientControl}
-                className="rounded-xl border border-black/10 bg-white px-4 py-3 text-xs font-semibold text-black/70 transition hover:bg-neutral-100 active:scale-95"
-              >
-                Torna indietro
-              </button>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void submitClientControlForm(undefined, true)}
-                  disabled={clientControlSubmitting || clientControlLoading || !clientControlHistoryLoaded}
-                  className={`inline-flex items-center gap-2 rounded-2xl border-2 px-5 py-3 text-xs font-semibold transition active:scale-95 disabled:opacity-60 ${clientControlLastSave === "draft" ? "border-emerald-600 bg-emerald-600 text-white" : "border-[#334155] bg-white text-[#334155] hover:bg-[#F8FAFC]"}`}
-                >
-                  <Save className="size-4" />
-                  <span>{clientControlSubmitting ? "Salvataggio..." : clientControlLastSave === "draft" ? "Bozza salvata ✓" : "Salva bozza"}</span>
-                </button>
-                <button
-                  type="button"
-                  data-agenda-confirm
-                  onClick={() => void submitClientControlForm()}
-                  disabled={clientControlSubmitting || clientControlLoading || !clientControlHistoryLoaded}
-                  className={`inline-flex items-center gap-2 rounded-2xl border px-6 py-3.5 text-xs font-semibold transition active:scale-95 disabled:opacity-60 ${clientControlLastSave === "confirmed" ? "border-emerald-600 bg-emerald-600 text-white" : serviceDetailsStyles.softAction}`}
-                >
-                  <Check className="size-4" />
-                  <span>{clientControlSubmitting ? "Conferma..." : clientControlLastSave === "confirmed" ? "Salvato ✓" : "Conferma controllo"}</span>
-                </button>
-              </div>
-              </div>
-            </div>
           </div>
         </div>
       ) : null}
@@ -6248,6 +6321,7 @@ export function AppointmentsBrowser({
         </div>
       )}
       <div className={`appointments-workspace w-full ${repubblicaBoard ? "repubblica-agenda" : ""}`}>
+        {repubblicaBoard && <AgendaBrand />}
         <main className={repubblicaBoard
           ? "relative min-h-[calc(100dvh-4rem)] min-w-0 space-y-3 bg-transparent px-3 pt-3 sm:space-y-4 sm:px-5 sm:pt-4 lg:px-6"
           : "relative min-h-[calc(100dvh-4rem)] min-w-0 space-y-3 overflow-hidden rounded-[22px] border border-[#E7D9E0] bg-[#F6EEF2] p-1.5 sm:space-y-5 sm:rounded-[30px] sm:p-3 lg:p-4"
@@ -6257,7 +6331,26 @@ export function AppointmentsBrowser({
               title={pageTitle}
               salonLabel={salon === "tutti" ? "Tutte le sedi" : salonOptions.find(option => option.value === salon)?.label}
               visitCount={visibleVisitCount}
-              dateLabel={agendaDateLabel}
+              dateLabel={agendaDateHeading.charAt(0).toUpperCase()+agendaDateHeading.slice(1)}
+              legend={layoutMode === "board" ? (<div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#6D6067]" aria-label="Legenda agenda">
+                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3.5 w-5 rounded-[4px] border-2 border-[#287D75]" /> In contemporanea</span>
+                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3.5 w-5 rounded-full border border-[#CCD9D1] bg-[#EBF1ED]" /> Etichetta · Stato</span>
+                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="grid size-4 place-items-center rounded-full border border-[#AE3741] font-bold text-[#AE3741]">!</span> Non presentato</span>
+                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className={`h-3.5 w-5 rounded-full border ${canceledStyles.status}`} /> Annullato</span>
+              </div>
+) : null}
+              pager={!normalizedSearch && layoutMode === "board" && filterStatus !== "ANNULLATO" && showWorkerNavigation && workerRange.last - workerRange.first + 1 < workerCount ? (<div className="agenda-pager" role="group" aria-label="Scorri collaboratori">
+                    <button type="button" disabled={workerRange.first <= 1} aria-label="Collaboratori precedenti" onClick={() => scrollAppointmentBoard("left")}>
+                      <ChevronLeft className="size-5" />
+                    </button>
+                    <span aria-live="polite" aria-atomic="true">
+                      {workerRange.first}{workerRange.last > workerRange.first ? "–" + workerRange.last : ""} di {workerCount}
+                    </span>
+                    <button type="button" disabled={workerRange.last >= workerCount} aria-label="Collaboratori successivi" onClick={() => scrollAppointmentBoard("right")}>
+                      <ChevronRight className="size-5" />
+                    </button>
+                  </div>
+) : null}
               dateFrom={dateFilter.from}
               dateTo={dateFilter.to}
               view={view}
@@ -6306,7 +6399,10 @@ export function AppointmentsBrowser({
               workerOptions={agendaWorkerOptions}
               onWorkerChange={setFilterStaff}
               statusValue={filterStatus}
-              statusOptions={isRepubblicaCashier ? cashierAgendaStatusOptions : agendaStatusOptions}
+              statusOptions={[...(isRepubblicaCashier ? cashierAgendaStatusOptions : agendaStatusOptions),{value:"DA_COMPLETARE",label:"Da completare"}]}
+              pendingControl={layoutMode==="board" && !normalizedSearch ? <button className="pending-filter" type="button" aria-pressed={filterStatus==="DA_COMPLETARE"}
+                title="Visite concluse senza nota o con pagamento da verificare" onClick={()=>{setShowCanceled(false);setFilterStatus(filterStatus==="DA_COMPLETARE"?"all":"DA_COMPLETARE")}}>
+                Da completare <span>{pendingCount}</span></button> : null}
               onStatusChange={(value) => {
                 setFilterStatus(value);
                 setShowCanceled(value === "ANNULLATO");
@@ -6329,9 +6425,6 @@ export function AppointmentsBrowser({
                 setSearchTerm("");
                 if (!isPC && salon !== agendaDefaultSalon) updateSalonFilter(agendaDefaultSalon);
               }}
-              hideOffShift={!showEmptyBoardWorkers}
-              onHideOffShiftChange={(hide) => setShowEmptyBoardWorkers(!hide)}
-              offShiftHint="Nasconde le colonne senza appuntamenti del personale fuori turno."
               hours={agendaHourOptions}
               totalHoursCount={totalAgendaHourCount}
               hourValue={filterHour}
@@ -6954,33 +7047,6 @@ export function AppointmentsBrowser({
             </section>
           ) : null}
 
-          {repubblicaBoard && !normalizedSearch && layoutMode === "board" && filterStatus !== "ANNULLATO" ? (
-            <div className="repubblica-agenda-legend space-y-3 px-1 pt-1 sm:px-0">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#6D6067]" aria-label="Legenda agenda">
-                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3.5 w-5 rounded-[4px] border-2 border-[#287D75]" /> Contorno · In contemporanea</span>
-                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3.5 w-5 rounded-full border border-[#CCD9D1] bg-[#EBF1ED]" /> Etichetta · Stato</span>
-                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="grid size-4 place-items-center rounded-full border border-[#AE3741] font-bold text-[#AE3741]">!</span> Rosso · Non presentato</span>
-                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className={`h-3.5 w-5 rounded-full border ${canceledStyles.status}`} /> Grigio · Annullato</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-bold capitalize tracking-tight text-[#2B2429]">{agendaDateHeading}</h2>
-                {showWorkerNavigation && workerRange.last - workerRange.first + 1 < workerCount ? (
-                  <div className="agenda-pager" role="group" aria-label="Scorri collaboratori">
-                    <button type="button" disabled={workerRange.first <= 1} aria-label="Collaboratori precedenti" onClick={() => scrollAppointmentBoard("left")}>
-                      <ChevronLeft className="size-5" />
-                    </button>
-                    <span aria-live="polite" aria-atomic="true">
-                      {workerRange.first}{workerRange.last > workerRange.first ? "–" + workerRange.last : ""} di {workerCount}
-                    </span>
-                    <button type="button" disabled={workerRange.last >= workerCount} aria-label="Collaboratori successivi" onClick={() => scrollAppointmentBoard("right")}>
-                      <ChevronRight className="size-5" />
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-
           {!normalizedSearch && layoutMode === "board" && (!repubblicaBoard || filterStatus !== "ANNULLATO") ? (
             <section className={repubblicaBoard ? "min-w-0 bg-transparent" : "overflow-hidden rounded-[24px] border border-[#E7DDE2] bg-white shadow-[0_16px_45px_rgba(72,45,58,0.08)]"}>
               <div className={repubblicaBoard ? "hidden" : "flex flex-wrap items-center justify-between gap-4 border-b border-[#EEE4E9] bg-[linear-gradient(110deg,#FFF7FB_0%,#FFFFFF_56%,#F8F5FA_100%)] px-4 py-5 sm:px-6"}>
@@ -7090,11 +7156,16 @@ export function AppointmentsBrowser({
               ) : visibleAppointmentBoardColumns.length ? (
                 <div
                   ref={boardScrollContainerRef}
+                  onPointerDownCapture={beginPan}
+                  onPointerMoveCapture={movePan}
+                  onPointerUpCapture={endPan}
+                  onPointerCancelCapture={endPan}
+                  onLostPointerCapture={endPan}
                   className={`appointments-board-scroll ${repubblicaBoard ? "agenda-track pb-4" : "overflow-x-auto scroll-smooth bg-[#FBFAFB] p-3 sm:p-5"}`}
                   tabIndex={0}
                   aria-label="Colonne degli appuntamenti"
                 >
-                  <div className={repubblicaBoard ? "agenda-flow" : "flex min-h-[520px] min-w-max items-stretch gap-4"}>
+                  <div style={repubblicaBoard ? {"--workers":workerCount} as React.CSSProperties : undefined} className={repubblicaBoard ? "agenda-flow" : "flex min-h-[520px] min-w-max items-stretch gap-4"}>
                     {visibleAppointmentBoardColumns.map((column) => (
                       <article
                         key={column.id}
@@ -7187,14 +7258,8 @@ export function AppointmentsBrowser({
                               ) : null}
                             </div>
                           </div>
-                          <div className={`mt-3 flex items-center gap-2 border-t border-[#F0EBEE] pt-2 text-[#756A71] ${repubblicaBoard ? "repubblica-worker-metrics text-[11px] font-semibold tabular-nums" : "text-[9px] font-black"}`}>
-                            <span className="rounded-lg bg-[#F6F2F4] px-2 py-1">{column.hours.toLocaleString("it-IT", { maximumFractionDigits: 1 })} ore</span>
-                            <span className="rounded-lg bg-[#F6F2F4] px-2 py-1">{column.bookings.filter((booking) => !booking.isCanceled).length} attivi</span>
-                            {column.bookings.some((booking) => booking.isCanceled) ? (
-                              <span className="rounded-lg bg-[#FFF0F1] px-2 py-1 text-[#B83B49]">{column.bookings.filter((booking) => booking.isCanceled).length} ann.</span>
-                            ) : null}
-                          </div>
                         </header>
+
 
                         <div className={repubblicaBoard ? "agenda-visits" : "flex-1 space-y-2.5"}>
                           {column.bookings.length ? column.bookings.map((booking, bookingIndex) => {
@@ -7206,7 +7271,11 @@ export function AppointmentsBrowser({
                               visit.some((service) => getBookingStatus(service) === "IN_ATTESA") ? "IN_ATTESA" : status;
                             const overlappingIds = overlapsByWorker.get(column.id);
                             const overlaps = visit.some((item) => overlappingIds?.has(item.id));
-                            const paradiseNote = paradiseNotes[booking.id] || booking.paradiseNote || "";
+                            const paradiseNote = (paradiseNotes[booking.id] ?? booking.paradiseNote ?? "").trim();
+                            const canEditOffice = !booking.noteLocked && (canManageParadiseNotes || booking.noteSharing);
+                            const completedAndPaid = cardStatus === "COMPLETATO" && !!verifiedPaymentTime(booking)
+                              && !!((canEditOffice && paradiseNote) || visitShopifyNotes[booking.id]?.trim());
+                            const noteAction = !paradiseNote ? "Aggiungi nota ufficio" : status === "COMPLETATO" ? "Nota completata" : "Nota ufficio";
                             const otherNotePreviews = getBookingNotePreviews(
                               booking,
                               paradiseNote,
@@ -7292,13 +7361,14 @@ export function AppointmentsBrowser({
                                     : ""
                                 } ${overlaps ? "ring-2 ring-inset ring-[#287D75]" : ""}`}
                               >
+                                {repubblicaBoard && <span aria-hidden="true" key={booking.isCanceled ? 'canceled' : cardStatus} className="state-track"><span /></span>}
                                 {overlaps ? <span id={`overlap-${column.id}-${booking.id}`} className="sr-only">Appuntamenti in contemporanea</span> : null}
                                 <div className="visit-time flex items-start justify-between gap-2">
                                   {repubblicaBoard ? (
                                     <div className="min-w-0">
                                       <p className="text-base font-semibold leading-tight tracking-tight tabular-nums text-[#241D21]">{formatTime(visit[0].startDate)} – {formatTime(visitEnd)}</p>
                                       <p className="mt-1 flex flex-wrap gap-x-1 text-[10px] font-medium text-[#6F6269]">
-                                        <span>{formatDate(booking.startDate)}</span><span aria-hidden="true">·</span><span>{formatDuration(visit[0].startDate, visitEnd)}</span>
+                                        {dateFilter.from !== dateFilter.to && <><span>{formatDate(booking.startDate)}</span><span aria-hidden="true">·</span></>}<span>{formatDuration(visit[0].startDate, visitEnd)}</span>
                                       </p>
                                     </div>
                                   ) : (
@@ -7310,12 +7380,14 @@ export function AppointmentsBrowser({
                                   )}
                                   <div className="flex items-center gap-1.5">
                                     <span className={`inline-flex items-center gap-1 rounded-full border ${repubblicaBoard ? "max-w-[7rem] px-2 py-1 text-center text-[10px] font-semibold leading-tight" : "px-2.5 py-1.5 text-[8px] font-black uppercase shadow-sm"} appointments-board-status ${booking.isCanceled ? "border-red-200 bg-white text-red-700" : appointmentStatusClasses[cardStatus]}`}>
+                                      {cardStatus === "COMPLETATO" && !booking.isCanceled && <Check size={12} strokeWidth={3} className="status-check" aria-hidden="true"/>}
                                       {visit.some((service) => savingStatusIds.has(service.id)) ? (
                                         <span role="status" aria-label="Salvataggio dello stato">
                                           <Loader2 aria-hidden="true" className="size-3 motion-safe:animate-spin" />
                                         </span>
                                       ) : null}
                                       {!repubblicaBoard && visit.length > 1 ? `${visit.length} servizi` : booking.isCanceled ? "Annullato" : appointmentStatusLabels[cardStatus]}
+                                      {completedAndPaid && <span className="paid-euro" role="img" aria-label="Pagato" title="Pagamento verificato">€</span>}
                                     </span>
                                     {!isArrivalOnly ? <button
                                       type="button"
@@ -7363,7 +7435,16 @@ export function AppointmentsBrowser({
                                     </button> : null}
                                   </div>
                                 </div>
+                                <div className="customer-line">
                                 <p className={`visit-name mt-3 text-[#241D21] ${repubblicaBoard ? "text-[17px] font-bold leading-tight" : "truncate text-sm font-black"}`} title={booking.customerName}>{booking.customerName}</p>
+                                {(paradiseNote || canEditOffice) && <button type="button" className="office-trigger" data-note={paradiseNote ? status==="COMPLETATO" ? "done" : "filled" : "empty"}
+                                  title={noteAction} aria-label={noteAction+" · "+booking.customerName}
+                                  onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}
+                                  onClick={e=>{e.stopPropagation(); if(canEditOffice) openQuickNote(booking); else void openClientControlForBooking(booking,undefined,true,column)}}>
+                                  {paradiseNote ? <MessageSquareText size={17}/> : <MessageSquarePlus size={17}/>}
+                                  {paradiseNote && status==="COMPLETATO" && <Check size={12}/>}
+                                </button>}
+                                </div>
                                 {visit.length > 1 ? <div className="visit-services mt-2 space-y-2" aria-label={`Servizi della visita di ${booking.customerName}`}>
                                   <p className="text-xs font-semibold text-[#97335d]">Unica visita · {visit.length} servizi</p>
                                   {visit.map(service => <div key={service.id} className="rounded-lg border border-[#E2CED8] bg-white p-2">
@@ -7375,71 +7456,22 @@ export function AppointmentsBrowser({
                                     {renderMarkArrived(service)}
                                   </div>)}
                                 </div> : <p className={`visit-service mt-1 leading-snug text-[#6F6269] ${repubblicaBoard ? "text-sm font-medium" : "line-clamp-2 text-[10px] font-bold"}`}>{booking.serviceTitle}</p>}
+                                {paradiseNote && canEditOffice && <button type="button" className="office-excerpt"
+                                  aria-label={"Leggi nota ufficio di "+booking.customerName}
+                                  onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}
+                                  onClick={e=>{e.stopPropagation();openQuickNote(booking)}}>
+                                  <Building2 size={14} aria-hidden="true"/><span>{paradiseNote}</span>
+                                </button>}
                                 {visit.length === 1 ? renderArrivalTiming(booking) : null}
                                 {visit.length === 1 ? renderMarkArrived(booking) : null}
-                                {paradiseNote || (!booking.noteLocked && (canManageParadiseNotes || booking.noteSharing)) ? (
-                                  <div className="mt-2.5 border-t border-[#EBECF0] pt-2">
-                                    {paradiseNote ? (
-                                      <div className="appointments-board-office-note relative overflow-hidden rounded-xl border border-[#E8D7A6] bg-[#FFF7E6] transition hover:bg-[#FFF0C2]">
-                                        <button
-                                          type="button"
-                                          onClick={(event) => {
-                                            event.preventDefault();
-                                            event.stopPropagation();
-                                            if ((!booking.noteLocked && (canManageParadiseNotes || booking.noteSharing))) openQuickNote(booking);
-                                            else void openClientControlForBooking(booking, undefined, true, column);
-                                          }}
-                                          className={`w-full p-2 text-left ${(!booking.noteLocked && (canManageParadiseNotes || booking.noteSharing)) ? "pr-10" : ""}`}
-                                          aria-label={(!booking.noteLocked && (canManageParadiseNotes || booking.noteSharing)) ? `Apri nota ufficio di ${booking.customerName}` : `Apri i dettagli del servizio di ${booking.customerName}`}
-                                        >
-                                          <span className="flex items-center justify-between gap-2 text-[8px] font-black uppercase tracking-wider text-[#8A5A00]">
-                                          <span className="inline-flex items-center gap-1">
-                                            {status === "COMPLETATO" ? <Check className="size-3" /> : <MessageSquare className="size-3" />}
-                                            {status === "COMPLETATO" ? "Nota completata" : "Nota ufficio"}
-                                          </span>
-                                            <span>Apri</span>
-                                          </span>
-                                          <span
-                                            className="mt-1 block max-h-[2.5em] overflow-hidden text-[9px] font-semibold leading-[1.25em] text-[#59451C]"
-                                            style={{
-                                              display: "-webkit-box",
-                                              WebkitBoxOrient: "vertical",
-                                              WebkitLineClamp: 2,
-                                            }}
-                                          >
-                                            {paradiseNote}
-                                          </span>
-                                        </button>
-                                        {(!booking.noteLocked && (canManageParadiseNotes || booking.noteSharing)) ? (
-                                          <button
-                                            type="button"
-                                            onClick={(event) => {
-                                              event.preventDefault();
-                                              event.stopPropagation();
-                                              openQuickNote(booking);
-                                            }}
-                                            className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-lg bg-white text-[#8A5A00] shadow-sm transition hover:bg-[#FFE9AE] active:scale-95"
-                                            aria-label={`Modifica nota ufficio di ${booking.customerName}`}
-                                          >
-                                            <Pencil className="size-3.5" />
-                                          </button>
-                                        ) : null}
-                                      </div>
-                                    ) : (
-                                    <button
-                                      type="button"
-                                      onClick={(event) => {
-                                        event.preventDefault();
-                                        event.stopPropagation();
-                                        openQuickNote(booking);
-                                      }}
-                                      className="appointments-board-add-note inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#C7CCD4] bg-[#FAFBFC] px-2 text-[8px] font-black uppercase tracking-wider text-[#5E6C84] transition hover:border-[#D6A535] hover:bg-[#FFF9E9] hover:text-[#8A5A00]"
-                                    >
-                                      <MessageSquare className="size-3" /> Aggiungi nota ufficio
-                                    </button>
-                                    )}
-                                  </div>
-                                ) : null}
+                                {filterStatus==="DA_COMPLETARE" && pendingReasons.has(booking.id) && <div className="visit-warning"><AlertTriangle size={13}/>{pendingReasons.get(booking.id)}</div>}
+                                {visit.map(item=> {
+                                  if(getBookingStatus(item)!=="INIZIATO" || verifiedPaymentTime(item))return null;
+                                  const timing=getBookingStatusChange(item);
+                                  const started=timing ? timing.startedAt : item.statusStartedAt;
+                                  const planned=Date.parse(item.endDate||"")-Date.parse(item.startDate);
+                                  return started && planned>0 ? <ServiceOverrun key={item.id} until={Date.parse(started)+planned}/> : null;
+                                })}
                                 <AppointmentNotePreviews notes={otherNotePreviews} compact />
                               </div>
                               </div>
@@ -7455,6 +7487,7 @@ export function AppointmentsBrowser({
                         </div>
                       </article>
                     ))}
+                    {repubblicaBoard && <aside className="shift-card" aria-label="Visibilità fuori turno">{shiftToggle}</aside>}
                   </div>
                 </div>
               ) : (
@@ -7463,6 +7496,7 @@ export function AppointmentsBrowser({
                     <UsersRound className="mx-auto size-7 text-[#CDA7B9]" />
                     <p className="mt-3 text-sm font-black text-[#33252C]">{repubblicaBoard && !showEmptyBoardWorkers ? "Nessuna colonna da mostrare" : `Nessun dipendente disponibile al ${boardSalonName}`}</p>
                     <p className="mt-1 text-xs font-semibold text-black/55">{boardStaffError || (repubblicaBoard && !showEmptyBoardWorkers ? "Puoi mostrare anche il personale fuori turno." : "Controlla che il personale sia attivo e assegnato al salone.")}</p>
+                    {shiftToggle}
                     {boardStaffError ? <button type="button" className="mt-3 text-xs font-semibold underline" onClick={() => setBoardStaffRetry((attempt) => attempt + 1)}>Riprova</button> : null}
                   </div>
                 </div>
@@ -7797,7 +7831,7 @@ export function AppointmentsBrowser({
         ) : null}
 
         {quickNoteBooking ? (
-          <div role="dialog" aria-modal="true" aria-labelledby="office-note-title" className="fixed inset-0 z-[210] grid place-items-center bg-black/45 p-4 backdrop-blur-sm">
+          <div role="dialog" aria-modal="true" aria-labelledby="office-note-title" onKeyDown={e=>{if(e.key==="Escape" && !submittingComment) setQuickNoteBookingId(null)}} className="fixed inset-0 z-[210] grid place-items-center bg-black/45 p-4 backdrop-blur-sm">
             <button
               type="button"
               className="absolute inset-0 cursor-default"
@@ -7813,41 +7847,26 @@ export function AppointmentsBrowser({
                 event.preventDefault();
                 void saveQuickNote();
               }}
-              className="relative w-full max-w-lg overflow-hidden rounded-[26px] border border-[#E8D8CF] bg-white shadow-[0_28px_90px_rgba(35,25,29,0.28)]"
+              className="office-sheet"
             >
-              <div className="flex items-start justify-between gap-4 border-b border-black/5 bg-[#FFF9EB] px-5 py-4">
-                <div className="min-w-0">
-                  <p id="office-note-title" className="text-[10px] font-black uppercase tracking-[0.18em] text-[#9A6700]">Nota ufficio</p>
-                  <h3 className="mt-1 truncate text-xl font-black text-[#172B4D]">{quickNoteBooking.customerName}</h3>
-                  <p className="mt-1 text-xs font-semibold text-[#6B778C]">{formatTime(quickNoteBooking.startDate)} – {formatTime(quickNoteBooking.endDate)}</p>
+              <header>
+                <div id="office-note-title"><NotebookPen size={19}/>Nota ufficio</div>
+                <button type="button" aria-label="Chiudi" disabled={submittingComment} onClick={()=>setQuickNoteBookingId(null)}><X size={19}/></button>
+              </header>
+              <section className="office-body">
+                <div className="office-identity">
+                  <span aria-hidden="true">{quickNoteBooking.customerName.trim().split(/\s+/).slice(0,2).map(part=>part[0]).join("").toUpperCase()}</span>
+                  <div><h3>{quickNoteBooking.customerName}</h3>
+                    <p>{quickNoteBooking.serviceTitle}</p></div>
                 </div>
-                <button
-                  type="button"
-                  disabled={submittingComment}
-                  onClick={() => {
-                    setQuickNoteBookingId(null);
-                    setQuickNoteText("");
-                  }}
-                  className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-black/50 shadow-sm transition hover:text-black disabled:opacity-50"
-                  aria-label="Chiudi"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-              <div className="p-5">
-                <label className="text-[10px] font-black uppercase tracking-[0.14em] text-black/45" htmlFor="quick-appointment-note">Testo della nota</label>
-                <textarea
-                  id="quick-appointment-note"
-                  readOnly={quickNoteBooking.noteSharing?.readOnly || submittingComment}
-                  autoFocus
-                  rows={5}
-                  maxLength={1000}
-                  value={quickNoteText}
-                  onChange={(event) => setQuickNoteText(event.target.value)}
-                  placeholder="Esempio: 100 g, 2 fasce, preparare colore..."
-                  className="mt-2 w-full resize-none rounded-2xl border border-black/10 bg-[#FCFBFC] p-4 text-sm font-semibold leading-6 text-[#172B4D] outline-none transition focus:border-[#D6A535] focus:ring-4 focus:ring-[#F4C95D]/15"
-                />
-                {!quickNoteBooking.noteSharing && <p className="mt-2 text-sm">La nota sarà riservata ad amministrazione e responsabili. Per condividerla usa il profilo autorizzato.</p>}
+                <div className="office-when"><CalendarDays size={16}/>{formatDate(quickNoteBooking.startDate)}<Clock3 size={16}/>{formatTime(quickNoteBooking.startDate)} – {formatTime(quickNoteBooking.endDate)}</div>
+                <div className="office-paper">
+                  <textarea id="quick-appointment-note" aria-label="Testo della nota" readOnly={quickNoteBooking.noteSharing?.readOnly || submittingComment}
+                    autoFocus rows={5} maxLength={1000} value={quickNoteText} onChange={event=>setQuickNoteText(event.target.value)}
+                    placeholder="Scrivi le indicazioni per la visita…"/>
+                  <output>{quickNoteText.length} / 1000</output>
+                </div>
+                {!quickNoteBooking.noteSharing && <div className="office-access"><LockKeyhole size={15}/>Solo amministrazione e responsabili</div>}
                 {quickNoteBooking.noteSharing && <fieldset disabled={submittingComment} className="mt-4 rounded-2xl bg-pink-50 p-4 text-sm text-neutral-900">
                   <legend className="font-bold">Visibilità in salone</legend>
                   {!quickNoteBooking.noteSharing.version && !savedShares[quickNoteBooking.id] && quickNoteBooking.paradiseNote && <p className="mb-2">Nota precedente. Fino al salvataggio resta visibile come prima.</p>}
@@ -7861,28 +7880,13 @@ export function AppointmentsBrowser({
                     {!quickNoteBooking.noteSharing.workers.length && <span>Nessun lavoratore collegato all’appuntamento.</span>}
                   </div>
                 </fieldset>}
-                <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                  <button
-                    type="button"
-                    disabled={submittingComment}
-                    onClick={() => {
-                      setQuickNoteBookingId(null);
-                      setQuickNoteText("");
-                    }}
-                    className="min-h-11 rounded-xl border border-black/10 px-5 text-xs font-black text-black/55 transition hover:bg-black/5 disabled:opacity-50"
-                  >
-                    Annulla
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingComment || !quickNoteText.trim()}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#172B4D] px-5 text-xs font-black text-white transition hover:bg-[#0E1E35] disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    {submittingComment ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-                    Salva nota
-                  </button>
-                </div>
-              </div>
+              </section>
+              <footer>
+                <button type="button" disabled={submittingComment} onClick={()=>setQuickNoteBookingId(null)}>Annulla</button>
+                {!quickNoteBooking.noteSharing?.readOnly && <button type="submit" disabled={submittingComment || !quickNoteText.trim()}>
+                  {submittingComment ? <Loader2 className="size-4 animate-spin"/> : <Check size={18}/>}Salva nota
+                </button>}
+              </footer>
             </form>
           </div>
         ) : null}

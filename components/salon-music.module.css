@@ -229,3 +229,9 @@
     margin-left: auto;
   }
 }
+
+.shelf[hidden]{display:none}
+.bar{background:var(--panel);color:var(--ink);flex-wrap:wrap}
+.track span{color:var(--accent)}
+.track small,.progress{color:var(--muted)}
+.progress progress{accent-color:var(--accent)}

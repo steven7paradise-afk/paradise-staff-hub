@@ -142,3 +142,25 @@ export function restoreWorkerServices(
   };
   return reconcileWorkerServices([primary], staffIds);
 }
+
+export function canDeleteServiceNote(role?: string | null) {
+  return role === "ADMIN" || role === "SUPER_ADMIN" || role === "ZERO";
+}
+
+// Each written detail belongs to one worker and slot. Count duplicates separately.
+export function removesServiceNote(stored: unknown, next: WorkerServiceSection[]) {
+  if (!Array.isArray(stored)) return false;
+  return stored.some(previous => {
+    if (!previous || !Array.isArray(previous.details)) return false;
+    const remaining = [...(next.find(item => workerServiceKey(item) === workerServiceKey(previous))?.details ?? [])];
+    return previous.details.some((raw: unknown) => {
+      if (typeof raw !== "string") return false;
+      const text = cleanWorkerServiceDetail(raw);
+      if (!text) return false;
+      const index = remaining.indexOf(text);
+      if (index < 0) return true;
+      remaining.splice(index, 1);
+      return false;
+    });
+  });
+}

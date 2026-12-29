@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import Link from "next/link";
+import { CashMenu, type CashGroup } from "./cash-menu";
 import { ClipboardList, AlertCircle, CheckCircle2, ChevronRight, X, Loader2, Upload, Calendar, MapPin, User, Clock, Download, Plus, MessageSquare, Eye, Archive, ArrowUpRight, ArrowLeftRight, ShoppingCart, Check, Pencil, CreditCard, Calculator, Search, ScanLine, ReceiptText, ClipboardCheck, UserPlus, ShoppingBag, Store, FileText, History, Receipt, RotateCcw, PackageCheck, Banknote } from "lucide-react";
 import { Badge, Card, Button } from "@/components/ui";
 import { DynamicIcon } from "@/components/dynamic-icon";
@@ -1435,231 +1435,37 @@ export function StaffFormsViewer({
     }
   };
 
+  const groups: CashGroup[] = [
+    { title: "Operazioni rapide", quick: true, items: [
+      { title: "Pagamenti in contanti", icon: Banknote, tone: "rose", run: () => setShowPosTerminal(true) },
+      orderForm && { title: "Nuovo ordine", icon: ShoppingCart, tone: "lilac", run: () => handleOpenForm(orderForm) },
+      { title: "Ritiro ordine", icon: PackageCheck, tone: "peach", run: () => {
+        setPickupMessage(null);
+        setPickupSelectedOrder(null);
+        setPickupQuery("");
+        setShowPickupModal(true);
+      } },
+    ] },
+    { title: "Pagamenti e documenti", items: [
+      cashClosingForm && { title: "Chiusura giornaliera", icon: Calculator, run: () => void openDailyClosing() },
+      italianInvoiceForm && { title: "Fattura", icon: ReceiptText, run: () => handleOpenForm(italianInvoiceForm) },
+      { title: "Pagamento link", icon: CreditCard, run: () => setShowPaymentLink(true) },
+      refundForm && { title: "Rimborso", icon: RotateCcw, run: () => handleOpenForm(refundForm) },
+    ] },
+    { title: "Ordini e clienti", items: [
+      { title: "Stato ordini", icon: ShoppingBag, href: "/orders" },
+      { title: "Ordini Shopify", icon: Store, href: "/shopify-orders" },
+      clientControlForm && { title: "Controllo cliente", icon: ClipboardCheck, run: () => handleOpenForm(clientControlForm) },
+      { title: "Conversioni", icon: ArrowLeftRight, href: "/conversioni" },
+    ] },
+    { title: "Altri moduli", items: regularForms.map(form => ({
+      id: form.id, title: form.name, icon: ClipboardList, run: () => handleOpenForm(form),
+    })) },
+  ];
+
   return (
-    <div className="min-h-dvh space-y-6 bg-[#050506] px-4 pb-8 pt-20 dark staff-forms-page sm:px-6 xl:px-8 xl:pb-10 xl:pt-24">
-      <style dangerouslySetInnerHTML={{__html: `
-        body, main, #__next, .staff-forms-page {
-          background-color: #050506 !important;
-        }
-      `}} />
-
-      {/* Tablet cash-register shortcuts */}
-      <div className="w-full">
-        {/* Unified POS Grid */}
-        <div className="service-forms-shortcuts grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
-          {cashClosingForm && (
-            <button
-              type="button"
-              onClick={() => void openDailyClosing()}
-              className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-[#A8B8FF]/35 bg-gradient-to-br from-[#A8B8FF] to-[#D8DFFF] p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-              style={{ boxShadow: "0 10px 30px rgba(161,181,253,0.2)" }}
-            >
-              <span className="grid size-24 place-items-center rounded-[30px] bg-[#172554]/15 shadow-inner">
-                <Calculator className="size-14 text-[#172554]" />
-              </span>
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#172554]/65">CONTANTI</p>
-                <h2 className="mt-1 text-xl font-black leading-tight text-[#172554]">Chiusura giornaliera</h2>
-              </div>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setShowPosTerminal(true)}
-            className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-[#70E1CE]/35 bg-gradient-to-br from-[#70E1CE] to-[#BDF5EA] p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-            style={{ boxShadow: "0 10px 30px rgba(112,225,206,0.2)" }}
-          >
-            <span className="grid size-24 place-items-center rounded-[30px] bg-[#14532d]/15 shadow-inner">
-              <DynamicIcon name="CashRegister" className="size-14 text-[#14532d]" />
-            </span>
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#14532d]/65">PAGAMENTI</p>
-              <h2 className="mt-1 text-xl font-black leading-tight text-[#10251c]">PAGAMENTI IN CONTANTI</h2>
-            </div>
-          </button>
-
-          {/* Card: Nuovo Ordine */}
-          {orderForm && (
-            <button
-              type="button"
-              onClick={() => handleOpenForm(orderForm)}
-              className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-[#8FE3B0]/35 bg-gradient-to-br from-[#8FE3B0] to-[#D2F6DE] p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-              style={{ boxShadow: "0 10px 30px rgba(143,227,176,0.16)" }}
-            >
-              <div className="grid size-24 place-items-center rounded-[30px] bg-black/20 shadow-inner">
-                <ShoppingCart className="size-14 text-white" />
-              </div>
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#204a37] opacity-80">ORDINI</p>
-                <h2 className="mt-1 text-xl font-black text-[#10251c] leading-tight">Nuovo Ordine</h2>
-              </div>
-            </button>
-          )}
-
-          {/* Card: Ritiro Ordine */}
-          <button
-            type="button"
-            onClick={() => {
-              setPickupMessage(null);
-              setPickupSelectedOrder(null);
-              setPickupQuery("");
-              setShowPickupModal(true);
-            }}
-            className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-[#CBEA7B]/40 bg-gradient-to-br from-[#CBEA7B] to-[#EFF8C9] p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-            style={{ boxShadow: "0 10px 30px rgba(203,234,123,0.16)" }}
-          >
-            <div className="grid size-24 place-items-center rounded-[30px] bg-black/20 shadow-inner">
-              <PackageCheck className="size-14 text-white" />
-            </div>
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#166534] opacity-80">ORDINI</p>
-              <h2 className="mt-1 text-xl font-black text-[#14532d] leading-tight">Ritiro</h2>
-            </div>
-          </button>
-
-          {/* Card: Pagamento Link */}
-          <button
-            type="button"
-            onClick={() => setShowPaymentLink(true)}
-            className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-[#FFC56E]/35 bg-gradient-to-br from-[#FFC56E] to-[#FFE3AD] p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-            style={{ boxShadow: "0 10px 30px rgba(253,203,130,0.15)" }}
-          >
-            <div className="grid size-24 place-items-center rounded-[30px] bg-black/20 shadow-inner">
-              <CreditCard className="size-14 text-white" />
-            </div>
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#6d4615] opacity-80">FORNITORI</p>
-              <h2 className="mt-1 text-xl font-black text-[#211407] leading-tight">Pagamento Link</h2>
-            </div>
-          </button>
-
-          {/* Card: Richiesta Fattura Italiana */}
-          {italianInvoiceForm && (
-            <button
-              type="button"
-              onClick={() => handleOpenForm(italianInvoiceForm)}
-              className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-[#79CFFF]/35 bg-gradient-to-br from-[#79CFFF] to-[#CAEFFF] p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-              style={{ boxShadow: "0 10px 30px rgba(125,211,252,0.15)" }}
-            >
-              <div className="grid size-24 place-items-center rounded-[30px] bg-black/20 shadow-inner">
-                <ReceiptText className="size-14 text-white" />
-              </div>
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#0369A1] opacity-80">FATTURAZIONE</p>
-                <h2 className="mt-1 text-xl font-black text-[#0369A1] leading-tight">Fattura</h2>
-              </div>
-            </button>
-          )}
-
-          {/* Card: Controllo Cliente */}
-          {clientControlForm && (
-            <button
-              type="button"
-              onClick={() => handleOpenForm(clientControlForm)}
-              className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-[#CDB4FF]/35 bg-gradient-to-br from-[#CDB4FF] to-[#E9DDFF] p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-              style={{ boxShadow: "0 10px 30px rgba(233,213,255,0.15)" }}
-            >
-              <div className="grid size-24 place-items-center rounded-[30px] bg-black/20 shadow-inner">
-                <ClipboardCheck className="size-14 text-white" />
-              </div>
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#581C87] opacity-80">QUALITÀ</p>
-                <h2 className="mt-1 text-xl font-black text-[#581C87] leading-tight">Controllo Cliente</h2>
-              </div>
-            </button>
-          )}
-
-
-          {/* Card: Rimborso */}
-          {refundForm && (
-            <button
-              type="button"
-              onClick={() => handleOpenForm(refundForm)}
-              className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-[#FF9E86]/35 bg-gradient-to-br from-[#FF9E86] to-[#FFD0C4] p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-              style={{ boxShadow: "0 10px 30px rgba(255,158,134,0.16)" }}
-            >
-              <div className="grid size-24 place-items-center rounded-[30px] bg-black/20 shadow-inner">
-                <RotateCcw className="size-14 text-white" />
-              </div>
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#9F1239] opacity-80">AMMINISTRAZIONE</p>
-                <h2 className="mt-1 text-xl font-black text-[#9F1239] leading-tight">Rimborso</h2>
-              </div>
-            </button>
-          )}
-
-          {/* Card: Stato Ordini Link */}
-          <Link
-            href="/orders"
-            className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-[#9BB7D4]/35 bg-gradient-to-br from-[#9BB7D4] to-[#D6E4F0] p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-            style={{ boxShadow: "0 10px 30px rgba(155,183,212,0.16)" }}
-          >
-            <div className="grid size-24 place-items-center rounded-[30px] bg-black/20 shadow-inner">
-              <ShoppingBag className="size-14 text-white" />
-            </div>
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#7F1D1D] opacity-80">ORDINI</p>
-              <h2 className="mt-1 text-xl font-black text-[#7F1D1D] leading-tight">Stato Ordini</h2>
-            </div>
-          </Link>
-
-          <Link
-            href="/conversioni"
-            aria-label="Apri lo stato delle conversioni"
-            className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-[#9BB7D4]/35 bg-gradient-to-br from-[#9BB7D4] to-[#D6E4F0] p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-            style={{ boxShadow: "0 10px 30px rgba(155,183,212,0.16)" }}
-          >
-            <div className="grid size-24 place-items-center rounded-[30px] bg-black/20 shadow-inner">
-              <ArrowLeftRight className="size-14 text-white" />
-            </div>
-            <h2 className="mt-1 text-xl font-black leading-tight text-[#7F1D1D]">Conversioni</h2>
-          </Link>
-
-          {/* Card: Shopify Orders */}
-          <Link
-            href="/shopify-orders"
-            className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-[#7ED6A5]/40 bg-gradient-to-br from-[#7ED6A5] to-[#D8F5E4] p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-            style={{ boxShadow: "0 10px 30px rgba(126,214,165,0.17)" }}
-            aria-label="Apri gli ordini Shopify a schermo completo"
-          >
-            <div className="grid size-24 place-items-center rounded-[30px] bg-[#14532d]/18 shadow-inner">
-              <Store className="size-14 text-[#14532d]" />
-            </div>
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#166534]/70">SHOPIFY</p>
-              <h2 className="mt-1 text-xl font-black leading-tight text-[#14532d]">Ordini Shopify</h2>
-            </div>
-          </Link>
-
-          {/* Render any other dynamic forms from database */}
-          {regularForms.map((form, idx) => {
-            const colors = [
-              { from: "#F4D58D", to: "#FFF0C2", text: "#4F3511", accent: "GENERALE" },
-              { from: "#9ADBC5", to: "#D7F3E9", text: "#14533E", accent: "INFO" },
-              { from: "#B8A7E8", to: "#E5DDF8", text: "#40316C", accent: "DIVERSO" },
-            ];
-            const color = colors[idx % colors.length];
-            return (
-              <button
-                key={form.id}
-                type="button"
-                onClick={() => handleOpenForm(form)}
-                className="group flex aspect-square flex-col items-center justify-center gap-7 rounded-[32px] border border-black/5 p-6 text-center shadow-xl transition duration-300 hover:-translate-y-1 active:scale-[0.97]"
-                style={{ backgroundImage: `linear-gradient(to bottom right, ${color.from}, ${color.to})`, color: color.text }}
-              >
-                <div className="grid size-24 place-items-center rounded-[30px] bg-black/20 shadow-inner">
-                  <ClipboardList className="size-14 text-white" />
-                </div>
-                <div>
-                  <p className="text-[10px] font-black uppercase tracking-[0.18em] opacity-70">{form.category.toUpperCase() || color.accent}</p>
-                  <h2 className="mt-1 text-xl font-black leading-tight truncate">{form.name}</h2>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+    <div className="staff-forms-page dark">
+      <CashMenu groups={groups} />
 
       {showPosTerminal && (
         <GlobalFullscreenLayer className="bg-[#050506]">

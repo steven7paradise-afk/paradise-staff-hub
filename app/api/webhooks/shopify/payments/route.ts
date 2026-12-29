@@ -1,3 +1,6 @@
+import { after } from "next/server";
+import { appointmentDateKey } from "@/lib/appointment-date";
+import { closeVisitsAfterPayment } from "@/lib/close-paid-visits";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { PAYMENT_EVENTS_CHANNEL, PAYMENT_REVISION_KEY, verifyShopifyPaymentSignature } from "@/lib/shopify-payment-webhook";
@@ -32,14 +35,23 @@ export async function POST(request: Request) {
   try { order = JSON.parse(raw.toString("utf8")); } catch { return new Response(null, { status: 400 }); }
   if (!order?.id || order.financial_status !== "paid") return Response.json({ ignored: true });
   try {
+    const revision = randomUUID();
+    let fresh = false;
     await prisma.$transaction(async tx => {
       const inserted = await tx.setting.createMany({ data: [{ key: `shopify_payment_event:${delivery}`, value: { receivedAt: new Date().toISOString() } }], skipDuplicates: true });
       if (!inserted.count) return;
-      const revision = randomUUID();
+      fresh = true;
       await tx.setting.upsert({ where: { key: PAYMENT_REVISION_KEY }, create: { key: PAYMENT_REVISION_KEY, value: revision }, update: { value: revision } });
       // No customer/payment data is broadcast. Each authenticated screen rechecks Shopify.
       await tx.$queryRaw`SELECT pg_notify(${PAYMENT_EVENTS_CHANNEL}, ${revision})::text`;
     }, { maxWait: 1000, timeout: 3000 });
+    if (fresh && process.env.SHOPIFY_ACCESS_TOKEN && order.updated_at) {
+      const day = appointmentDateKey();
+      after(async () => {
+        try { await closeVisitsAfterPayment(revision,day); }
+        catch { console.warn("Verifica durata visite rinviata alla prossima lettura agenda"); }
+      });
+    }
     return Response.json({ ok: true });
   } catch { return Response.json({ error: "Notifica non acquisita" }, { status: 503 }); }
 }

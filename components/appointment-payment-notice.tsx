@@ -14,8 +14,8 @@ type Payment = {
 };
 
 /** Display only payments verified against the open appointment's customer. */
-export function AppointmentPaymentNotice<T extends Payment>({ payments, loading, selectedOrder, disabled, onSelect, onOpen, onRefresh }: {
-  payments: T[];
+export function AppointmentPaymentNotice<T extends Payment>({ payments, verifiedVisit, loading, selectedOrder, disabled, onSelect, onOpen, onRefresh }: {
+  payments: T[]; verifiedVisit?: boolean;
   loading: boolean;
   selectedOrder: string;
   disabled?: boolean;
@@ -57,10 +57,10 @@ export function AppointmentPaymentNotice<T extends Payment>({ payments, loading,
       })}
       </ul>
     </section> : <div className={styles.waiting}>
-      <ShoppingBag size={22} aria-hidden="true" />
-      <span role="status">{loading ? "Cerco i pagamenti della cliente…" : "Nessun pagamento del giorno verificato"}</span>
+      <div className={styles.icon}><ShoppingBag size={19} aria-hidden="true" /></div>
+      <span role="status"><span className="client-bar-label">Pagamenti del giorno</span>{loading ? "Verifica in corso…" : verifiedVisit ? "Pagamento verificato · Aggiorna ordini" : "Nessun pagamento verificato"}</span>
       <button type="button" onClick={onRefresh} disabled={loading} aria-label="Verifica il pagamento della cliente"><RefreshCw size={18} className={loading ? "animate-spin" : ""} /></button>
-      <button type="button" onClick={onOpen} className={styles.plus} aria-label="Apri i pagamenti della cliente" aria-haspopup="dialog"><Plus size={24} /></button>
+      <button type="button" onClick={onOpen} className={styles.history} aria-label="Apri i pagamenti della cliente" aria-haspopup="dialog">Storico</button>
     </div>}
   </div>;
 }

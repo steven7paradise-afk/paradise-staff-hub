@@ -59,6 +59,7 @@ export function AppointmentsPinEntry({ salon, pcName, onUnlock, receptionMode = 
     setPin("");
     setError("");
     setPinOnly(true);
+    if(innerWidth<760) requestAnimationFrame(()=>window.scrollTo(0,0));
   }
   function returnToProfiles() {
     setSelectedWorker(null);
@@ -75,6 +76,7 @@ export function AppointmentsPinEntry({ salon, pcName, onUnlock, receptionMode = 
       setPin("");
     } else {
       setPinOnly(true);
+      if(!pinOnly && innerWidth<760) requestAnimationFrame(()=>window.scrollTo(0,0));
       setPin(value => `${value}${action}`.slice(0, pinLength));
     }
   }
@@ -134,8 +136,8 @@ export function AppointmentsPinEntry({ salon, pcName, onUnlock, receptionMode = 
   }
   return <section className={styles.screen} data-theme={theme ?? undefined} data-pin-only={pinOnly}>
     <div className={styles.shell}>
-      {!pinOnly && <header className={styles.header}>
-        <p className={styles.brand}>PARADISE <span>· STAFF</span></p>
+      {!receptionMode && <header className={styles.header}>
+        <p className={styles.brand}><img src="/paradise-logo-sidebar.png" alt="Paradise Beauty"/></p>
         <div className={styles.title}><h1>Accedi al salone</h1>{pcName && <p>{pcName}</p>}</div>
         <div className={styles.tools}>
           <div className={styles.themeToggle} role="group" aria-label="Aspetto della schermata">
@@ -164,14 +166,14 @@ export function AppointmentsPinEntry({ salon, pcName, onUnlock, receptionMode = 
         if (action === "submit") { void enter(); return; }
         editPin(action);
       }}>
-      {!pinOnly && <section ref={profilePanel} tabIndex={-1} aria-label="Personale disponibile" className={styles.profiles}>
-        <div className={styles.panelHeading}><div><h2>Il tuo profilo {(staffState === "ready" || workers.length > 0) && <span className={styles.count}>{workers.length}</span>}</h2><p>Scegli la tua foto</p></div><button type="button" disabled={staffState === "loading" || busy} onClick={() => setStaffRetry(value => value + 1)} aria-label="Aggiorna personale" title="Aggiorna personale" className={styles.refresh}><RefreshCw aria-hidden className={`size-4 ${staffState === "loading" ? "animate-spin" : ""}`} /></button></div>
+      {!receptionMode && <section ref={profilePanel} tabIndex={-1} aria-label="Personale disponibile" className={styles.profiles}>
+        <div className={styles.panelHeading}><div><h2>Scegli il tuo profilo {(staffState === "ready" || workers.length > 0) && <span className={styles.count}>{workers.length}</span>}</h2></div><button type="button" disabled={staffState === "loading" || busy} onClick={() => setStaffRetry(value => value + 1)} aria-label="Aggiorna personale" title="Aggiorna personale" className={styles.refresh}><RefreshCw aria-hidden className={`size-4 ${staffState === "loading" ? "animate-spin" : ""}`} /></button></div>
         {staffState === "loading" && workers.length === 0 && <p role="status" className={styles.message}>Caricamento personale…</p>}
         {staffState === "error" && <div role="status" className={styles.message}>{workers.length ? "Personale non aggiornato. Restano visibili gli ultimi profili caricati." : "Foto non disponibili. Puoi comunque inserire il PIN."} <button type="button" onClick={() => setStaffRetry(value => value + 1)} className={styles.link}>Riprova</button></div>}
         {staffState === "ready" && workers.length === 0 && <p className={styles.message}>Nessun profilo disponibile in questo salone. Verifica la timbratura con la reception.</p>}
         {workers.length > 0 && <ul className={styles.profileGrid}>
           {workers.map(worker => <li key={worker.id} className="min-w-0 text-center">
-            <button type="button" disabled={busy} aria-label={`Accedi come ${worker.name}`} onClick={() => chooseWorker(worker)} className={styles.profile}>
+            <button type="button" disabled={busy} aria-label={`Accedi come ${worker.name}`} onClick={() => chooseWorker(worker)} aria-pressed={selectedWorker?.id===worker.id} className={styles.profile}>
             <StaffPortrait worker={worker} />
             <p className="mt-3 break-words text-sm font-semibold leading-snug">{worker.name}</p>
             <p className={styles.status} data-paused={worker.status === "BREAK"}><span aria-hidden />{worker.status === "BREAK" ? "In pausa" : "Disponibile"}</p>
@@ -181,11 +183,11 @@ export function AppointmentsPinEntry({ salon, pcName, onUnlock, receptionMode = 
       </section>}
       <form ref={pinPanel} tabIndex={-1} aria-labelledby="appointment-entry-heading" aria-describedby={error ? "appointment-entry-error" : "appointment-entry-instructions"} onSubmit={event => { event.preventDefault(); void enter(); }} className={styles.pinPanel}>
         {pinOnly && !receptionMode && <button type="button" disabled={busy} onClick={returnToProfiles} className={styles.back}>
-          <ArrowLeft aria-hidden className="size-4" /> Torna ai profili
+          <ArrowLeft aria-hidden className="size-4" /> Cambia profilo
         </button>}
         <div className={styles.identity}>
           {selectedWorker ? <StaffPortrait worker={selectedWorker} compact /> : <span className={styles.lock}><LockKeyhole aria-hidden className="size-5" /></span>}
-          <div className="min-w-0"><h2 id="appointment-entry-heading">{receptionMode ? "Accesso Reception" : selectedWorker?.name ?? "Accesso con PIN"}</h2><p id="appointment-entry-instructions">{receptionMode ? "PIN personale di 4–6 cifre · accesso fino a fine giornata" : selectedWorker ? "Inserisci le prime 2 cifre del PIN" : "Inserisci il PIN completo di 4–6 cifre"}</p></div>
+          <div className="min-w-0"><h2 id="appointment-entry-heading">{receptionMode ? "Accesso Reception" : selectedWorker?.name ?? "Accedi con PIN"}</h2><p id="appointment-entry-instructions">{receptionMode ? "PIN personale di 4–6 cifre · accesso fino a fine giornata" : selectedWorker ? "Inserisci le prime 2 cifre del PIN" : "Usa il PIN completo di 4–6 cifre"}</p></div>
         </div>
         <div className={styles.pinProgress}>
           <span role="status" className="sr-only">{pin.length} di {pinLength} cifre inserite</span>
@@ -199,7 +201,7 @@ export function AppointmentsPinEntry({ salon, pcName, onUnlock, receptionMode = 
         {selectedWorker && <button type="button" disabled={busy} onClick={() => chooseWorker(null)} className={styles.link}>Usa il PIN completo</button>}
       </form>
       </div>
-      {salon === "repubblica" && !pinOnly && <SalonMusic />}
+      {salon === "repubblica" && !receptionMode && <SalonMusic />}
     </div>
   </section>;
 }

@@ -35,6 +35,7 @@ async function post(data: object, path = url) {
   return json;
 }
 export function SalonMusic() {
+  const [shelfOpen,setShelfOpen]=useState(false);
   const [list, setList] = useState(playlists),
     [reading, setReading] = useState<Playback | null>(null);
   const [loaded, setLoaded] = useState(false),
@@ -206,8 +207,9 @@ export function SalonMusic() {
             </div>
           </div>
         )}
+        <button type="button" aria-expanded={shelfOpen} onClick={()=>setShelfOpen(v=>!v)}>Playlist</button>
       </div>
-      <div className={styles.shelf}>
+      <div className={styles.shelf} hidden={!shelfOpen}>
         <h3>Playlist approvate</h3>
         <div className={styles.grid}>
           {list.map((p, i) => (

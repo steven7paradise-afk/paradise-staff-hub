@@ -40,6 +40,9 @@ type RepubblicaAgendaToolbarProps = {
   onRefresh: () => void;
   searchOpen: boolean;
   onSearchToggle: () => void;
+  legend?: ReactNode;
+  pendingControl?: ReactNode;
+  pager?: ReactNode;
   searchField: ReactNode;
   showCashierClock?: boolean;
   operatorAction?: { name: string; onChange: () => void };
@@ -52,9 +55,6 @@ type RepubblicaAgendaToolbarProps = {
   waitingFilter?: { count: number; active: boolean; toggle: () => void };
   canReset: boolean;
   onReset: () => void;
-  hideOffShift: boolean;
-  onHideOffShiftChange: (hide: boolean) => void;
-  offShiftHint?: string;
   hours: Array<{ value: string; count: number }>;
   totalHoursCount: number;
   hourValue: string;
@@ -198,7 +198,7 @@ export function RepubblicaAgendaToolbar({
   onRefresh,
   searchOpen,
   onSearchToggle,
-  searchField,
+  legend, pager, pendingControl, searchField,
   showCashierClock = false,
   operatorAction,
   workerValue,
@@ -210,9 +210,6 @@ export function RepubblicaAgendaToolbar({
   waitingFilter,
   canReset,
   onReset,
-  hideOffShift,
-  onHideOffShiftChange,
-  offShiftHint,
   hours,
   totalHoursCount,
   hourValue,
@@ -345,6 +342,7 @@ export function RepubblicaAgendaToolbar({
                 </button>
               </div>
               {advancedFilters}
+              {legend && <section className="menu-key"><strong>Legenda agenda</strong>{legend}</section>}
               {onGeneratePcLink ? (
                 <button
                   type="button"
@@ -433,6 +431,7 @@ export function RepubblicaAgendaToolbar({
             ))}
           </select>
         </label>
+        {pendingControl}
         {waitingFilter ? (
           <button
             type="button"
@@ -448,15 +447,7 @@ export function RepubblicaAgendaToolbar({
           </button>
         ) : null}
         <button type="button" className={`${controlClass} !border-transparent !bg-transparent enabled:hover:!border-[color:var(--agenda-divider)] enabled:hover:!bg-[color:var(--agenda-hover)]`} disabled={!canReset} onClick={onReset}>Azzera filtri</button>
-        {layoutMode === "board" ? <button
-          type="button"
-          title={offShiftHint}
-          data-active={hideOffShift}
-          className={`${controlClass} data-[active=true]:border-[color:var(--agenda-accent-border)] data-[active=true]:text-[color:var(--agenda-accent)] data-[active=true]:hover:bg-[color:var(--agenda-accent-surface)] data-[active=true]:bg-[color:var(--agenda-accent-surface)]`}
-          onClick={() => onHideOffShiftChange(!hideOffShift)}
-        >
-          {hideOffShift ? "Mostra fuori turno" : "Nascondi fuori turno"}
-        </button> : null}
+        {pager}
       </div>
 
       <div className="mt-5 border-t border-[color:var(--agenda-divider)] pt-4 sm:mt-6">

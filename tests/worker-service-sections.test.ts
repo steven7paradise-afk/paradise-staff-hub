@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emptyWorkerService, workerServiceKey, reconcileWorkerServices, orderedServiceStaff, parseWorkerServices, restoreWorkerServices, combinedWorkerServiceNote, workerServiceNote } from "../lib/worker-service-sections";
+import { removesServiceNote, canDeleteServiceNote, emptyWorkerService, workerServiceKey, reconcileWorkerServices, orderedServiceStaff, parseWorkerServices, restoreWorkerServices, combinedWorkerServiceNote, workerServiceNote } from "../lib/worker-service-sections";
 
 const fallback = { services: [], grammi: "", lunghezza: "", fasce: "", atteggiamento: "" };
 test("board owner remains first and duplicate collaborators are removed", () => {
@@ -68,4 +68,15 @@ test("a collaborator replaces the unused solo section without reassigning existi
   assert.equal(team[1].details[0], "Lavoro fatto da A");
   assert.deepEqual(team[2].details, []);
   assert.throws(() => parseWorkerServices([sections[1], sections[1]], ["a"]));
+});
+
+test("only admins may remove a saved detail, including duplicate text and reassignment", () => {
+  for (const role of ["ADMIN", "SUPER_ADMIN", "ZERO"]) assert.equal(canDeleteServiceNote(role), true);
+  for (const role of ["RESPONSABILE", "DIPENDENTE", undefined]) assert.equal(canDeleteServiceNote(role), false);
+  const a = { ...emptyWorkerService("a"), services: ["Piega"], details: ["nota", "nota"] };
+  const b = { ...emptyWorkerService("b"), details: ["altra"] };
+  assert.equal(removesServiceNote([a,b], [b,{...a, details: [...a.details, "nuova"]}]), false);
+  assert.equal(removesServiceNote([a,b], [{...a, details: ["nota"]}, b]), true);
+  assert.equal(removesServiceNote([a,b], [{...b, details: ["altra","nota","nota"]}]), true);
+  assert.equal(removesServiceNote([a,b], [{...a, slot: "additional"}, b]), true);
 });

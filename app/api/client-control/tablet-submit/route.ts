@@ -4,7 +4,7 @@ import { canAssignAppointmentOfficeStaff } from "@/lib/appointment-office-staff"
 import { visibleAgendaRange, type AppointmentAgendaRevision } from "@/lib/appointment-range-revision";
 import { saveAppointmentStatus, type AppointmentStatusEntry } from "@/lib/appointment-status-store";
 import { isAlwaysActiveAppointmentStaff } from "@/lib/appointment-staff-access";
-import { combinedWorkerServiceNote, reconcileWorkerServices, orderedServiceStaff, parseWorkerServices, type WorkerServiceSection } from "@/lib/worker-service-sections";
+import { canDeleteServiceNote, removesServiceNote, combinedWorkerServiceNote, reconcileWorkerServices, orderedServiceStaff, parseWorkerServices, type WorkerServiceSection } from "@/lib/worker-service-sections";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies, headers } from "next/headers";
 import { auth } from "@/lib/auth";
@@ -131,7 +131,7 @@ export async function POST(request: NextRequest) {
   const noteAccessUser = operationalUser?.id && operationalUser.id !== "PC_CASSA"
     ? await prisma.user.findUnique({
         where: { id: operationalUser.id },
-        select: { mansione: true, location: { select: { name: true } } },
+        select: { role: true, mansione: true, location: { select: { name: true } } },
       }).catch(() => null)
     : null;
   const canSubmitAppointmentNote = Boolean(
@@ -681,6 +681,14 @@ export async function POST(request: NextRequest) {
   let response: { id: string; created_at: Date };
 
   if (existingResponse) {
+    if (workerServices && removesServiceNote(previousAnswers?.worker_service_sections, workerServices)) {
+      if (operationalUser?.isPC || !canDeleteServiceNote(noteAccessUser?.role)) {
+        return NextResponse.json({ error: "Solo un amministratore può eliminare una nota. Riapri la scheda per verificare le modifiche." }, { status: 403 });
+      }
+      if (!bookingId || previousAnswers?.booking_id !== bookingId) {
+        return NextResponse.json({ error: "Verifica l’appuntamento prima di eliminare una nota." }, { status: 409 });
+      }
+    }
     // Editing a confirmed card automatically must not turn it back into a draft.
     if (body?.autoSave && previousAnswers?.client_control_is_draft === false) {
       cleanAnswers.client_control_is_draft = false;
