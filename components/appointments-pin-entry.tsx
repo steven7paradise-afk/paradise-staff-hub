@@ -168,7 +168,6 @@ export function AppointmentsPinEntry({ salon, pcName, onUnlock, receptionMode = 
       }}>
       {!receptionMode && <section ref={profilePanel} tabIndex={-1} aria-label="Personale disponibile" className={styles.profiles}>
         <div className={styles.panelHeading}><div><h2>Scegli il tuo profilo {(staffState === "ready" || workers.length > 0) && <span className={styles.count}>{workers.length}</span>}</h2></div><button type="button" disabled={staffState === "loading" || busy} onClick={() => setStaffRetry(value => value + 1)} aria-label="Aggiorna personale" title="Aggiorna personale" className={styles.refresh}><RefreshCw aria-hidden className={`size-4 ${staffState === "loading" ? "animate-spin" : ""}`} /></button></div>
-        {salon === "repubblica" && <button type="button" className={styles.link} disabled={busy} onClick={() => chooseWorker(null)}>Ufficio · Usa il PIN completo</button>}
         {staffState === "loading" && workers.length === 0 && <p role="status" className={styles.message}>Caricamento personale…</p>}
         {staffState === "error" && <div role="status" className={styles.message}>{workers.length ? "Personale non aggiornato. Restano visibili gli ultimi profili caricati." : "Foto non disponibili. Puoi comunque inserire il PIN."} <button type="button" onClick={() => setStaffRetry(value => value + 1)} className={styles.link}>Riprova</button></div>}
         {staffState === "ready" && workers.length === 0 && <p className={styles.message}>Nessun profilo disponibile in questo salone. Verifica la timbratura con la reception.</p>}
