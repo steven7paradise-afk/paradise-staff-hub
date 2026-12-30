@@ -1,3 +1,4 @@
+import { CowlendarSyncButton } from "./cowlendar-sync-button";
 import {
   CalendarDays,
   ChevronLeft,
@@ -447,6 +448,7 @@ export function RepubblicaAgendaToolbar({
           </button>
         ) : null}
         <button type="button" className={`${controlClass} !border-transparent !bg-transparent enabled:hover:!border-[color:var(--agenda-divider)] enabled:hover:!bg-[color:var(--agenda-hover)]`} disabled={!canReset} onClick={onReset}>Azzera filtri</button>
+        <CowlendarSyncButton key={dateFrom + dateTo} from={dateFrom} to={dateTo} disabled={isRefreshing} />
         {pager}
       </div>
 

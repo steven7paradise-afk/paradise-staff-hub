@@ -13,7 +13,7 @@ export type WorkerServiceSection = {
   fasce: string;
   atteggiamento: string;
   details: string[];
-  signatures?: ({ id: string; name: string } | null)[];
+  signatures?: ({ id: string; name: string; createdAt?: string } | null)[];
   draftDetail: string;
 };
 
@@ -24,6 +24,7 @@ export function noteFirstName(name?: string | null) {
 
 // Only the stored author or the authenticated writer can supply a signature.
 export function signServiceNotes(sections: WorkerServiceSection[], previous: unknown, writer?: string | null) {
+  const createdAt = new Date().toISOString();
   const prior = Array.isArray(previous) ? previous : [];
   return sections.map(section => {
     const old = prior.find(row => row?.staffId === section.staffId && row.slot === section.slot);
@@ -37,7 +38,7 @@ export function signServiceNotes(sections: WorkerServiceSection[], previous: unk
         return old.signatures?.[index] ?? null;
       }
       const name = noteFirstName(writer);
-      return name ? { id: id || crypto.randomUUID(), name } : null;
+      return name ? { id: id || crypto.randomUUID(), name, createdAt } : null;
     });
     return { ...section, signatures };
   });
@@ -139,7 +140,12 @@ export function parseWorkerServices(value: unknown, staffIds: string[]): WorkerS
       const entry = Array.isArray(item.signatures) ? item.signatures[index] : null;
       if (typeof entry?.id === "string" && /^[a-f0-9-]{36}$/i.test(entry.id) && !ids.has(entry.id)) {
         ids.add(entry.id);
-        signatures.push({ id: entry.id, name: typeof entry.name === "string" ? noteFirstName(entry.name) : "" });
+        const dated = typeof entry.createdAt === "string" && Number.isFinite(Date.parse(entry.createdAt));
+        signatures.push({
+          id: entry.id,
+          name: typeof entry.name === "string" ? noteFirstName(entry.name) : "",
+          ...(dated ? { createdAt: entry.createdAt } : {}),
+        });
       } else signatures.push(null);
     }
     return { staffId: item.staffId, ...(item.slot === "additional" ? { slot: "additional" as const } : {}), services: [...new Set(item.services as string[])], grammi: text("grammi"), lunghezza: text("lunghezza"), fasce: text("fasce"), atteggiamento: text("atteggiamento"), details, ...(ids.size ? { signatures } : {}), draftDetail: text("draftDetail", 600) };

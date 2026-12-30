@@ -7,6 +7,11 @@ import { appointmentStaffDisplayName } from "@/lib/appointment-staff-access";
 import { noteFirstName, cleanWorkerServiceDetail, workerServiceKey, workerServiceNote, type WorkerServiceSection } from "@/lib/worker-service-sections";
 import styles from "./worker-service-sections.module.css";
 
+const signatureDate = new Intl.DateTimeFormat("it-IT", {
+  day: "2-digit", month: "2-digit", year: "numeric",
+  hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome",
+});
+
 type Props = {
   teamShown?: boolean;
   writerName?: string | null;
@@ -41,7 +46,7 @@ export function WorkerServiceSections({ writerName, teamShown, saveStatus, offic
     const text = section.draftDetail.trim();
     if (!text || section.details.length >= 30) return;
     const signatures = section.details.map((_, i) => section.signatures?.[i] ?? null);
-    signatures.push({ id: crypto.randomUUID(), name: noteFirstName(writerName) });
+    signatures.push({ id: crypto.randomUUID(), name: noteFirstName(writerName), createdAt: new Date().toISOString() });
     change(workerServiceKey(section), { details: [...section.details, text], signatures, draftDetail: "" });
   }
   return <div className={styles.root}>
@@ -136,6 +141,7 @@ export function WorkerServiceSections({ writerName, teamShown, saveStatus, offic
                 <div className={styles.receiptBlock}>
                   {section.details.some(cleanWorkerServiceDetail) ? section.details.map((raw, detailIndex) => {
                     const detail = cleanWorkerServiceDetail(raw);
+                    const signature = section.signatures?.[detailIndex];
                     if (!detail) return null;
                     return <div key={detailIndex} className={styles.detailRow}>
                       {canDeleteNote && edit?.id === panelId && edit.index === detailIndex && edit.original === raw ? <div className={styles.editor}>
@@ -146,8 +152,13 @@ export function WorkerServiceSections({ writerName, teamShown, saveStatus, offic
                           setEdit(null);
                         }}>Applica</button>
                       </div> : <>
-                      <p>{detail}{section.signatures?.[detailIndex]?.name && (
-                        <small className={styles.signature}>{section.signatures[detailIndex]?.name}</small>
+                      <p>{detail}{signature?.name && (
+                        <small className={styles.signature}>
+                          {signature.name}
+                          {signature.createdAt && <time dateTime={signature.createdAt}>
+                            {" · "}{signatureDate.format(new Date(signature.createdAt))}
+                          </time>}
+                        </small>
                       )}</p>
                       {canDeleteNote && <button type="button" title="Modifica nota" aria-label={`Modifica nota ${detailIndex + 1} di ${name}`} onClick={() => setEdit({id:panelId,index:detailIndex,original:raw,text:detail})}><Pencil size={16}/></button>}
                       {canDeleteNote && <button type="button" title="Elimina nota" className={styles.deleteNote}

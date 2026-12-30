@@ -1,3 +1,4 @@
+import { CowlendarSyncButton } from "./cowlendar-sync-button";
 import { noteAudience, noteManager, visibleNote } from "@/lib/note-audience";
 import { noteWorkers } from "@/lib/note-workers";
 import { canEditForUser } from "@/lib/roles";
@@ -687,7 +688,9 @@ export default async function AppointmentsPage({
           customerName: b.customer?.name || [b.form_data?.firstname, b.form_data?.lastname].filter(Boolean).join(" ") || b.booking_str || "Cliente",
           service: b.service?.title || "", orderName: String(b.archiveOrderName || ""),
         }))}
-      /> : !archive.ready && !safeBookings.length ? <div className="m-4 rounded-2xl bg-white p-6 text-sm">{archive.failed ? "Il recupero degli appuntamenti non è riuscito. Riprova tra un minuto." : "Sto preparando l’agenda. Gli appuntamenti compariranno automaticamente al termine dell’importazione."}</div> : <AppointmentsBrowser
+      /> : !archive.ready && !safeBookings.length ? <div className="m-4 rounded-2xl bg-white p-6 text-sm">{archive.failed ? "Il recupero degli appuntamenti non è riuscito. Riprova tra un minuto." : "Sto preparando l’agenda. Gli appuntamenti compariranno automaticamente al termine dell’importazione."}
+        <div className="mt-3"><CowlendarSyncButton from={appointmentRange.start} to={appointmentRange.end} /></div>
+      </div> : <AppointmentsBrowser
         initialBookings={serializedBookings}
         corsoTeamOptions={corsoTeamOptions}
         isPC={isPC}

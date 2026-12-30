@@ -168,3 +168,4 @@
 :global(.duo) .note{background:#fff6fa;border-radius:18px}
 
 .detailRow .signature {display:block;margin-top:3px;color:#963659;font-size:12px;font-weight:600;line-height:1.4}
+.signature time {color:#625561;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}

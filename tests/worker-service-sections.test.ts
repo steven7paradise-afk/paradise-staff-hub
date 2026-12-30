@@ -84,14 +84,17 @@ test("only admins may remove a saved detail, including duplicate text and reassi
 test("service notes keep their own writer across reload, corrections and deletion", () => {
   const section = { ...emptyWorkerService("a"), details: ["Piega"] };
   const id = crypto.randomUUID();
-  const first = signServiceNotes([{ ...section, signatures: [{id, name:"Falso"}] }], [], "Aurora Dassisti");
-  assert.deepEqual(first[0].signatures, [{id, name:"Aurora"}]);
+  const first = signServiceNotes([{ ...section, signatures: [{id, name:"Falso", createdAt:"2000-01-01T00:00:00Z"}] }], [], "Aurora Dassisti");
+  const signature = first[0].signatures?.[0];
+  assert.ok(signature?.createdAt && Date.parse(signature.createdAt) > Date.UTC(2000,0,1));
+  assert.deepEqual(signature, {id, name:"Aurora", createdAt:signature.createdAt});
   const second = signServiceNotes([{ ...section, details: ["Piega", "Piega"],
     signatures: [{id, name:"Altro"}, {id:crypto.randomUUID(), name:"Altro"}] }], first, "Melissa Jaku");
   const [restored] = restoreWorkerServices({worker_service_sections:second}, ["a"], "", fallback);
   assert.deepEqual(restored.signatures?.map(x => x?.name), ["Aurora","Melissa"]);
+  assert.deepEqual(restored.signatures?.[0], signature);
   const edited = signServiceNotes([{...restored, details:["Piega morbida"], signatures:restored.signatures?.slice(1)}], second, "Steven");
-  assert.equal(edited[0].signatures?.[0]?.name, "Melissa");
+  assert.deepEqual(edited[0].signatures?.[0], second[0].signatures?.[1]);
   assert.equal(workerServiceNote(edited[0]).includes("Melissa"), false);
 });
 
@@ -99,4 +102,10 @@ test("old unsigned notes stay unsigned and new notes use the current writer", ()
   const old = {...emptyWorkerService("a"), details:["Prima"]};
   const [updated] = signServiceNotes([{...old, details:["Prima","Seconda"]}], [old], "Elisa Ferri");
   assert.deepEqual(updated.signatures?.map(x => x?.name), [undefined, "Elisa"]);
+});
+
+test("an existing signature without a date is not backdated on the next save", () => {
+  const prior = {...emptyWorkerService("a"), details:["Nota"], signatures:[{id:crypto.randomUUID(), name:"Aurora"}]};
+  const [updated] = signServiceNotes([prior], [prior], "Melissa");
+  assert.deepEqual(updated.signatures, prior.signatures);
 });

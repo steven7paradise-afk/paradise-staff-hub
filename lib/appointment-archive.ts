@@ -293,6 +293,33 @@ export async function recoverAppointmentArchiveDay(day: string) {
   });
 }
 
+// Keep manual refresh independent of the five-minute automatic timer.
+// Concurrent clicks across desks share one lease. Cowlendar's own rate limit still applies.
+export async function syncTodayAppointments() {
+  const now = Date.now();
+  if (await cowlendarSharedRateLimitUntil() > now) return "rate-limited";
+  if (pendingTodayRecovery) {
+    const result = await pendingTodayRecovery;
+    if (result.status !== "cooldown") return result.status;
+  }
+  const key = "appointment_archive_manual_sync";
+  const until = now + 35_000;
+  const claimed = await prisma.$executeRaw`
+    INSERT INTO settings (id, key, value)
+    VALUES (${randomUUID()}, ${key}, ${JSON.stringify({ until })}::jsonb)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+    WHERE (settings.value ->> 'until')::bigint <= ${now}::bigint
+  `;
+  if (!claimed) return "cooldown";
+  try {
+    await recoverAppointmentArchiveDay(appointmentDateKey(new Date(now)));
+    return "completed";
+  } catch (error) {
+    if (cowlendarRateLimitDelay(error) !== null) return "rate-limited";
+    throw error;
+  }
+}
+
 async function recoverTodayWithLease(): Promise<DayRecoveryResult> {
   const now = Date.now();
   const lease = { token: randomUUID(), until: now + DAY_RECOVERY_INTERVAL_MS };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { recoverAppointmentArchiveDay, scheduleTodayAppointmentRecovery } from "../lib/appointment-archive";
+import { syncTodayAppointments, recoverAppointmentArchiveDay, scheduleTodayAppointmentRecovery } from "../lib/appointment-archive";
 import { prisma } from "../lib/prisma";
 
 const day = "2026-11-14";
@@ -89,6 +89,36 @@ test("day recovery adds new appointments and moves only a strictly newer booking
   assert.equal(await recoverAppointmentArchiveDay(day), 2);
   assert.equal(inserted, 1);
   assert.deepEqual(written.mock.calls.map(call => call.arguments[0].where.id), ["rescheduled", "concurrent"]);
+});
+
+test("manual sync only requests today in Rome and throttles a second request", async t => {
+  const token = process.env.COWLENDAR_API_TOKEN;
+  process.env.COWLENDAR_API_TOKEN = "manual-test";
+  t.mock.method(Date, "now", () => Date.parse("2026-03-28T23:10:00Z"));
+  const query = prisma.$queryRaw;
+  const execute = prisma.$executeRaw;
+  t.after(() => {
+    if (token === undefined) delete process.env.COWLENDAR_API_TOKEN;
+    else process.env.COWLENDAR_API_TOKEN = token;
+    prisma.$queryRaw = query;
+    prisma.$executeRaw = execute;
+  });
+  prisma.$queryRaw = (async () => [{ deadline_ms: null }]) as unknown as typeof query;
+  let claimed = false;
+  prisma.$executeRaw = (async () => {
+    if (claimed) return 0;
+    claimed = true;
+    return 1;
+  }) as unknown as typeof execute;
+  const fetchPage = t.mock.method(globalThis, "fetch", async (url: string) => {
+    const params = new URL(url).searchParams;
+    assert.equal(params.get("start"), "2026-03-28T23:00:00.000Z");
+    assert.equal(params.get("end"), "2026-03-29T22:00:00.000Z");
+    return Response.json({data: [], pagination: {has_more: false, next_cursor: null}});
+  });
+  assert.equal(await syncTodayAppointments(), "completed");
+  assert.equal(await syncTodayAppointments(), "cooldown");
+  assert.equal(fetchPage.mock.callCount(), 1);
 });
 
 test("concurrent callers share today's lease and a Cowlendar 429 persists its full cooldown", async (t) => {

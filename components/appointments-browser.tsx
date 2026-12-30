@@ -1,4 +1,5 @@
 "use client";
+import { CowlendarSyncButton } from "./cowlendar-sync-button";
 import { useVisitTimes } from "@/components/use-visit-times";
 import { appointmentVisits, shopifyNotesForVisits } from "@/lib/appointment-visits";
 import {
@@ -25,6 +26,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   Blend,
+  Hourglass,
   CalendarCheck,
   CalendarDays,
   ArrowRight,
@@ -515,9 +517,9 @@ const appointmentStatusLabels: Record<AppointmentStatusValue, string> = {
   RIPROGRAMMATO: "Riprogrammato",
   NON_PRESENTATO: "Non presentato",
   INIZIATO: "In lavorazione",
-  IN_ATTESA: "Arrivato",
+  IN_ATTESA: "Arrivata",
   COMPLETATO: "Completato",
-  ARRIVATO_IN_RITARDO: "Arrivato",
+  ARRIVATO_IN_RITARDO: "Arrivata",
   PAGATO: "Confermato",
 };
 
@@ -6910,6 +6912,7 @@ export function AppointmentsBrowser({
                 <RefreshCw className={`size-4 text-[#FFD8E9] ${isRefreshing ? "animate-spin" : ""}`} />
                 <span>{isRefreshing ? "Sincronizzo..." : "Sincronizza"}</span>
               </button>
+              <CowlendarSyncButton key={dateFilter.from + dateFilter.to} from={dateFilter.from} to={dateFilter.to} disabled={isRefreshing} />
             </div>
             </div>
           </section>
@@ -7280,7 +7283,8 @@ export function AppointmentsBrowser({
                             const visitEnd = visit.reduce((latest, item) => Date.parse(item.endDate || item.startDate) > Date.parse(latest) ? (item.endDate || item.startDate) : latest, visit[0].endDate || visit[0].startDate);
                             const status = getBookingStatus(booking);
                             const cardStatus = repubblicaBoard && status === "PRENOTATO" &&
-                              visit.some((service) => getBookingStatus(service) === "IN_ATTESA") ? "IN_ATTESA" : status;
+                              visit.some((service) => normalizeAppointmentStatus(getBookingStatus(service)) === "IN_ATTESA") ? "IN_ATTESA" : status;
+                            const waiting = !booking.isCanceled && normalizeAppointmentStatus(cardStatus) === "IN_ATTESA";
                             const overlappingIds = overlapsByWorker.get(column.id);
                             const overlaps = visit.some((item) => overlappingIds?.has(item.id));
                             const overlapIcon = overlaps ? (
@@ -7309,7 +7313,7 @@ export function AppointmentsBrowser({
                                 </div>
                               ) : null}
                               <div
-                                data-appointment-state={booking.isCanceled ? "canceled" : cardStatus.toLowerCase()}
+                                data-appointment-state={booking.isCanceled ? "canceled" : waiting ? "in_attesa" : cardStatus.toLowerCase()}
                                 aria-describedby={overlaps ? `overlap-${column.id}-${booking.id}` : undefined}
                                 role={isArrivalOnly ? undefined : "button"}
                                 tabIndex={isArrivalOnly ? undefined : 0}
@@ -7396,6 +7400,7 @@ export function AppointmentsBrowser({
                                   )}
                                   <div className="flex items-center gap-1.5">
                                     <span className={`inline-flex items-center gap-1 rounded-full border ${repubblicaBoard ? "max-w-[7rem] px-2 py-1 text-center text-[10px] font-semibold leading-tight" : "px-2.5 py-1.5 text-[8px] font-black uppercase shadow-sm"} appointments-board-status ${booking.isCanceled ? "border-red-200 bg-white text-red-700" : appointmentStatusClasses[cardStatus]}`}>
+                                      {waiting && <Hourglass size={12} strokeWidth={2.4} aria-hidden="true" />}
                                       {cardStatus === "COMPLETATO" && !booking.isCanceled && <Check size={12} strokeWidth={3} className="status-check" aria-hidden="true"/>}
                                       {visit.some((service) => savingStatusIds.has(service.id)) ? (
                                         <span role="status" aria-label="Salvataggio dello stato">
