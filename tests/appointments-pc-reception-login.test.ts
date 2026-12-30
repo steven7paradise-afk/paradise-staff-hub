@@ -1,3 +1,4 @@
+import { appointmentLoginMarker } from "../lib/appointment-idle-session";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test, { type TestContext } from "node:test";
@@ -103,7 +104,7 @@ function operatorCookies(response: NextResponse) {
   return Object.fromEntries(response.cookies.getAll().map(({ name, value }) => [name, value]));
 }
 
-test("Reception personal PIN issues only device-bound operator cookies until Rome midnight", async t => {
+test("Reception personal PIN issues a tab marker and device-bound operator cookies until Rome midnight", async t => {
   const { token, locationId, user } = fixture(t);
   const response = await enterPin(request("pin-entry", { [appointmentsPcCookieName]: token }, { pin: PIN, salone: "repubblica" }));
   assert.equal(response.status, 200);
@@ -112,8 +113,9 @@ test("Reception personal PIN issues only device-bound operator cookies until Rom
   assert.equal(body.worker.arrivalOnly, true);
   assert.equal(body.appointmentUrl, `/appointments/repubblica?worker=${encodeURIComponent(user.name)}`);
   assert.deepEqual(response.cookies.getAll().map(cookie => cookie.name).sort(), [
-    appointmentPcArrivalCookieName, appointmentPcReceptionCookieName, appointmentsPcWorkerCookieName,
+    appointmentLoginMarker, appointmentPcArrivalCookieName, appointmentPcReceptionCookieName, appointmentsPcWorkerCookieName,
   ].sort());
+  assert.match(response.cookies.get(appointmentLoginMarker)!.value, /^[a-f0-9-]{36}$/);
   const workerCookie = response.cookies.get(appointmentsPcWorkerCookieName)!;
   const receptionCookie = response.cookies.get(appointmentPcReceptionCookieName)!;
   assert.equal(workerCookie.value, user.id);
@@ -215,7 +217,7 @@ test("explicit logout clears all operator grants while preserving the activated 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { redirectTo: "/appointments/repubblica?choose=1" });
   assert.deepEqual(response.cookies.getAll().map(cookie => cookie.name).sort(), [
-    appointmentsPcWorkerCookieName, appointmentPcArrivalCookieName, appointmentPcReceptionCookieName,
+    appointmentLoginMarker, appointmentsPcWorkerCookieName, appointmentPcArrivalCookieName, appointmentPcReceptionCookieName,
   ].sort());
   for (const cookie of response.cookies.getAll()) {
     assert.equal(cookie.value, "");

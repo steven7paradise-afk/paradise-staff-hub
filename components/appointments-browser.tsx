@@ -3189,7 +3189,8 @@ export function AppointmentsBrowser({
     const revision = ++draftRevision.current;
     setDraftStatus("Salvo…");
     clientControlPendingSaveRef.current = () => submitClientControlForm(undefined, true, nextForm, true, revision);
-    clientControlAutoSaveTimerRef.current = setTimeout(flushClientControlDraft, 1000);
+    if (document.hidden) flushClientControlDraft();
+    else clientControlAutoSaveTimerRef.current = setTimeout(flushClientControlDraft, 1000);
   }
 
   function flushClientControlDraft() {
@@ -3204,6 +3205,19 @@ export function AppointmentsBrowser({
       .catch(() => undefined)
       .then(save);
   }
+
+  useEffect(() => {
+    if (!clientControlOpen) return;
+    const saveIfHidden = () => { if (document.hidden) flushClientControlDraft(); };
+    document.addEventListener("visibilitychange", saveIfHidden);
+    window.addEventListener("blur", flushClientControlDraft);
+    window.addEventListener("pagehide", flushClientControlDraft);
+    return () => {
+      document.removeEventListener("visibilitychange", saveIfHidden);
+      window.removeEventListener("blur", flushClientControlDraft);
+      window.removeEventListener("pagehide", flushClientControlDraft);
+    };
+  }, [clientControlOpen]);
 
   // Observe the complete editable draft, not only checkbox clicks or field blur.
   useEffect(() => {
@@ -3229,6 +3243,7 @@ export function AppointmentsBrowser({
     const previous = clientControlObservedDraftRef.current;
     clientControlObservedDraftRef.current = signature;
     if (previous !== null && previous !== signature) {
+      window.dispatchEvent(new Event("appointments:draft-edited"));
       scheduleClientControlDraft(clientControlForm);
     }
     // Saving/submission state must not restart or suppress an edited draft.
@@ -3497,10 +3512,9 @@ export function AppointmentsBrowser({
       const status = getBookingStatus(booking);
       if (filterStatus === "DA_COMPLETARE") return pendingReasons.has(booking.id);
       if (filterStatus === "ANNULLATO") return booking.isCanceled;
-      if (filterStatus === "ARRIVATA") {
-        return status === "IN_ATTESA" || status === "INIZIATO" || status === "ARRIVATO_IN_RITARDO";
+      if (filterStatus === "ARRIVATA" || filterStatus === "IN_ATTESA") {
+        return normalizeAppointmentStatus(status) === "IN_ATTESA";
       }
-      if (filterStatus === "IN_ATTESA") return normalizeAppointmentStatus(status) === "IN_ATTESA";
       return status === filterStatus || (repubblicaBoard && filterStatus === "PRENOTATO" && status === "PAGATO");
     });
   }, [pendingReasons, bookingsBeforeStatus, filterStatus, normalizedSearch, repubblicaBoard, showCanceled, statusByBooking]);
@@ -3694,11 +3708,6 @@ export function AppointmentsBrowser({
     if (!isPC || response.status !== 401) return false;
     setPcActiveWorker(null);
     setPcScreenLocked(true);
-    showPushToast(
-      "Scegli chi sta usando il PC",
-      "La sessione personale è scaduta. Seleziona Steven o Francesca per continuare.",
-      "error",
-    );
     return true;
   }
 
@@ -5275,7 +5284,7 @@ export function AppointmentsBrowser({
   const arrivedBookingsCount = hourScopedBookings.filter((booking) => {
     if (booking.isCanceled) return false;
     const status = getBookingStatus(booking);
-    return status === "IN_ATTESA" || status === "INIZIATO" || status === "ARRIVATO_IN_RITARDO";
+    return normalizeAppointmentStatus(status) === "IN_ATTESA";
   }).length;
   const completedBookingsCount = hourScopedBookings.filter(
     (booking) => !booking.isCanceled && getBookingStatus(booking) === "COMPLETATO",

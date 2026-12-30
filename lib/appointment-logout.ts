@@ -9,6 +9,7 @@ export async function endAppointmentWorkerSession(request: typeof fetch = fetch)
     const destination = data?.redirectTo;
     return typeof destination === "string" && /^\/appointments\/(buenos-aires|repubblica|duomo|ufficio)\?choose=1$/.test(destination) ? destination : null;
   } catch {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("appointments:logout-failed"));
     throw new Error("Impossibile completare l'uscita. Controlla la connessione e riprova.");
   } finally { clearTimeout(timeout); }
 }

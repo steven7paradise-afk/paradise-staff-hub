@@ -1,3 +1,4 @@
+import { appointmentLoginMarker } from "@/lib/appointment-idle-session";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { appointmentsPcCookieName, appointmentsPcWorkerCookieName, checkPCAuthorization } from "@/lib/appointments-pc-auth";
@@ -15,5 +16,6 @@ export async function POST(request: NextRequest) {
   response.cookies.set({ name: appointmentsPcWorkerCookieName, value: "", httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 0 });
   response.cookies.set({ name: appointmentPcArrivalCookieName, value: "", httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 0 });
   response.cookies.set({ name: appointmentPcReceptionCookieName, value: "", httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 0 });
+  response.cookies.set(appointmentLoginMarker, "", { maxAge: 0, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
   return response;
 }

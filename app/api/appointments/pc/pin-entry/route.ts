@@ -1,3 +1,4 @@
+import { appointmentLoginMarker } from "@/lib/appointment-idle-session";
 import { NextRequest, NextResponse } from "next/server";
 import { propose } from "@/lib/salon-music-store";
 import bcrypt from "bcryptjs";
@@ -85,5 +86,6 @@ export async function POST(request: NextRequest) {
   } else {
     response.cookies.set(appointmentPcArrivalCookieName, "", { ...cookieOptions, maxAge: 0 });
   }
+  response.cookies.set(appointmentLoginMarker, crypto.randomUUID(), { sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
   return response;
 }

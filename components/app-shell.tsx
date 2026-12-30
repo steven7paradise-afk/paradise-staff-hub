@@ -23,7 +23,7 @@ import { DynamicIcon } from "@/components/dynamic-icon";
 import { AdminAssistant } from "@/components/admin-assistant";
 import { RemoteControlBridge } from "@/components/remote-control-bridge";
 import { AppointmentIdleSessionGuard } from "@/components/use-appointment-idle-session";
-import { AppointmentReceptionSessionGuard } from "@/components/appointment-reception-session-guard";
+import { appointmentLoginMarker } from "@/lib/appointment-idle-session";
 import { appointmentPcReceptionCookieName } from "@/lib/appointment-pc-reception-session";
 import { findAppointmentPcReceptionOperator } from "@/lib/appointment-pc-reception-operator";
 import pkg from "@/package.json";
@@ -538,7 +538,11 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
   return (
     <SidebarFrame
       aside={aside}
-      main={<><ThemeRestorer />{isPcCassa && !remoteController ? receptionOperator ? <AppointmentReceptionSessionGuard expiresAt={receptionOperator.expiresAt} redirectTo={pcProfileChooserHref} /> : <AppointmentIdleSessionGuard redirectTo={pcProfileChooserHref} /> : null}{main}<RemoteControlBridge pcMode={isPcCassa && !remoteController} />{!isFormerEmployee ? <NotificationWatcher userId={session?.user?.id ?? "PC_CASSA"} /> : null}{!hideAdminAssistant && !isPcCassa && !isFormerEmployee && ["ZERO", "SUPER_ADMIN", "ADMIN"].includes(currentRole) ? <AdminAssistant /> : null}</>}
+      main={<><ThemeRestorer />{isPcCassa && !remoteController ? <AppointmentIdleSessionGuard
+        login={pcCookies?.get(appointmentLoginMarker)?.value}
+        expiresAt={receptionOperator?.expiresAt}
+        redirectTo={pcProfileChooserHref}
+      /> : null}{main}<RemoteControlBridge pcMode={isPcCassa && !remoteController} />{!isFormerEmployee ? <NotificationWatcher userId={session?.user?.id ?? "PC_CASSA"} /> : null}{!hideAdminAssistant && !isPcCassa && !isFormerEmployee && ["ZERO", "SUPER_ADMIN", "ADMIN"].includes(currentRole) ? <AdminAssistant /> : null}</>}
       mobileNav={mobileNav}
       style={{
         ...brandingCss(branding),

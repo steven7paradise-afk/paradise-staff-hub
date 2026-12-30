@@ -1,3 +1,4 @@
+import { appointmentLoginMarker } from "@/lib/appointment-idle-session";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { deriveAttendanceState } from "@/lib/attendance-state";
@@ -116,5 +117,6 @@ export async function POST(request: NextRequest) {
   });
   response.cookies.set(appointmentPcArrivalCookieName, "", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 0 });
 
+  response.cookies.set(appointmentLoginMarker, crypto.randomUUID(), { sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
   return response;
 }
