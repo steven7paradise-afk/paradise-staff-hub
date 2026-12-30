@@ -13,8 +13,35 @@ export type WorkerServiceSection = {
   fasce: string;
   atteggiamento: string;
   details: string[];
+  signatures?: ({ id: string; name: string } | null)[];
   draftDetail: string;
 };
+
+export function noteFirstName(name?: string | null) {
+  const first = name?.trim().split(/\s+/)[0] || "";
+  return first.includes("@") ? "" : first.slice(0, 60);
+}
+
+// Only the stored author or the authenticated writer can supply a signature.
+export function signServiceNotes(sections: WorkerServiceSection[], previous: unknown, writer?: string | null) {
+  const prior = Array.isArray(previous) ? previous : [];
+  return sections.map(section => {
+    const old = prior.find(row => row?.staffId === section.staffId && row.slot === section.slot);
+    const used = new Set<number>();
+    const signatures = section.details.map((text, i) => {
+      const id = section.signatures?.[i]?.id;
+      const index = Array.isArray(old?.details) ? old.details.findIndex((detail: string, j: number) =>
+        !used.has(j) && (id ? old.signatures?.[j]?.id === id : detail === text)) : -1;
+      if (index >= 0) {
+        used.add(index);
+        return old.signatures?.[index] ?? null;
+      }
+      const name = noteFirstName(writer);
+      return name ? { id: id || crypto.randomUUID(), name } : null;
+    });
+    return { ...section, signatures };
+  });
+}
 
 export function emptyWorkerService(staffId: string): WorkerServiceSection {
   return { staffId, services: [], grammi: "", lunghezza: "", fasce: "", atteggiamento: "", details: [], draftDetail: "" };
@@ -102,7 +129,20 @@ export function parseWorkerServices(value: unknown, staffIds: string[]): WorkerS
     };
     if (!Array.isArray(item.services) || item.services.length > ALLOWED_WORKER_SERVICES.length || item.services.some(service => !ALLOWED_WORKER_SERVICES.includes(service as string))) throw new Error("Servizio non valido.");
     if (!Array.isArray(item.details) || item.details.length > 30 || item.details.some(detail => typeof detail !== "string" || detail.length > 6000)) throw new Error("Nota del servizio non valida o troppo lunga.");
-    return { staffId: item.staffId, ...(item.slot === "additional" ? { slot: "additional" as const } : {}), services: [...new Set(item.services as string[])], grammi: text("grammi"), lunghezza: text("lunghezza"), fasce: text("fasce"), atteggiamento: text("atteggiamento"), details: (item.details as string[]).map(cleanWorkerServiceDetail).filter(Boolean), draftDetail: text("draftDetail", 600) };
+    const details: string[] = [];
+    const signatures: NonNullable<WorkerServiceSection["signatures"]> = [];
+    const ids = new Set<string>();
+    for (const [index, rawDetail] of item.details.entries()) {
+      const detail = cleanWorkerServiceDetail(rawDetail);
+      if (!detail) continue;
+      details.push(detail);
+      const entry = Array.isArray(item.signatures) ? item.signatures[index] : null;
+      if (typeof entry?.id === "string" && /^[a-f0-9-]{36}$/i.test(entry.id) && !ids.has(entry.id)) {
+        ids.add(entry.id);
+        signatures.push({ id: entry.id, name: typeof entry.name === "string" ? noteFirstName(entry.name) : "" });
+      } else signatures.push(null);
+    }
+    return { staffId: item.staffId, ...(item.slot === "additional" ? { slot: "additional" as const } : {}), services: [...new Set(item.services as string[])], grammi: text("grammi"), lunghezza: text("lunghezza"), fasce: text("fasce"), atteggiamento: text("atteggiamento"), details, ...(ids.size ? { signatures } : {}), draftDetail: text("draftDetail", 600) };
   });
   if (staffIds.some(id => !parsed.some(section => section.staffId === id && !section.slot))) throw new Error("Manca la sezione di una collaboratrice.");
   return parsed;

@@ -24,6 +24,7 @@ import { AppointmentNoteDisclosure } from "@/components/appointment-note-disclos
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
+  Blend,
   CalendarCheck,
   CalendarDays,
   ArrowRight,
@@ -3019,6 +3020,7 @@ export function AppointmentsBrowser({
         staffIds: orderedStaffIds,
         primaryStaffId: orderedStaffIds[0],
         workerServices: structuredServices ? workerServices : undefined,
+        fromAppointmentPc: isPC,
         customNoteText: structuredServices ? serviceNote : formToSubmit.customNoteText,
         notes: structuredServices ? Boolean(serviceNote) : formToSubmit.notes,
         shopifyNoteOrder: selectedShopifyNoteOrder,
@@ -6099,6 +6101,7 @@ export function AppointmentsBrowser({
               {/* Sezione Dettagli del Servizio direttamente integrata nella schermata principale */}
               <section aria-labelledby="service-details-heading" className={serviceDetailsStyles.section}>
                 <WorkerServiceSections
+                  writerName={isPC ? effectivePcWorkerName : currentUser?.name}
                   saveStatus={<span role="status" className={`inline-flex items-center gap-1 text-xs font-semibold ${clientControlMessage?.type === "error" ? "text-red-700" : "text-neutral-600"}`}>
                     <Cloud className="size-4" />
                     {clientControlSubmitting ? "Salvo…" : clientControlMessage?.type === "error" ? "Da verificare" : draftStatus}
@@ -6342,7 +6345,7 @@ export function AppointmentsBrowser({
               visitCount={visibleVisitCount}
               dateLabel={agendaDateHeading.charAt(0).toUpperCase()+agendaDateHeading.slice(1)}
               legend={layoutMode === "board" ? (<div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#6D6067]" aria-label="Legenda agenda">
-                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3.5 w-5 rounded-[4px] border-2 border-[#287D75]" /> In contemporanea</span>
+                <span className="inline-flex items-center gap-2"><Blend size={15} aria-hidden="true" /> In contemporanea</span>
                 <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3.5 w-5 rounded-full border border-[#CCD9D1] bg-[#EBF1ED]" /> Etichetta · Stato</span>
                 <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="grid size-4 place-items-center rounded-full border border-[#AE3741] font-bold text-[#AE3741]">!</span> Non presentato</span>
                 <span className="inline-flex items-center gap-2"><span aria-hidden="true" className={`h-3.5 w-5 rounded-full border ${canceledStyles.status}`} /> Annullato</span>
@@ -7280,6 +7283,11 @@ export function AppointmentsBrowser({
                               visit.some((service) => getBookingStatus(service) === "IN_ATTESA") ? "IN_ATTESA" : status;
                             const overlappingIds = overlapsByWorker.get(column.id);
                             const overlaps = visit.some((item) => overlappingIds?.has(item.id));
+                            const overlapIcon = overlaps ? (
+                              <span title="Appuntamenti in contemporanea" aria-hidden="true" className="ml-1 inline-flex align-middle">
+                                <Blend size={14} strokeWidth={2.2} />
+                              </span>
+                            ) : null;
                             const paradiseNote = (paradiseNotes[booking.id] ?? booking.paradiseNote ?? "").trim();
                             const canEditOffice = !booking.noteLocked && (canManageParadiseNotes || booking.noteSharing);
                             const completedAndPaid = cardStatus === "COMPLETATO" && !!verifiedPaymentTime(booking)
@@ -7302,7 +7310,6 @@ export function AppointmentsBrowser({
                               ) : null}
                               <div
                                 data-appointment-state={booking.isCanceled ? "canceled" : cardStatus.toLowerCase()}
-                                data-appointment-overlap={overlaps || undefined}
                                 aria-describedby={overlaps ? `overlap-${column.id}-${booking.id}` : undefined}
                                 role={isArrivalOnly ? undefined : "button"}
                                 tabIndex={isArrivalOnly ? undefined : 0}
@@ -7368,14 +7375,14 @@ export function AppointmentsBrowser({
                                   draggedBoardBookingId === booking.id || touchDraggedBoardBookingId === booking.id
                                     ? "scale-[0.98] opacity-45 ring-2 ring-[#4C9AFF]"
                                     : ""
-                                } ${overlaps ? "ring-2 ring-inset ring-[#287D75]" : ""}`}
+                                }`}
                               >
                                 {repubblicaBoard && <span aria-hidden="true" key={booking.isCanceled ? 'canceled' : cardStatus} className="state-track"><span /></span>}
                                 {overlaps ? <span id={`overlap-${column.id}-${booking.id}`} className="sr-only">Appuntamenti in contemporanea</span> : null}
                                 <div className="visit-time flex items-start justify-between gap-2">
                                   {repubblicaBoard ? (
                                     <div className="min-w-0">
-                                      <p className="text-base font-semibold leading-tight tracking-tight tabular-nums text-[#241D21]">{formatTime(visit[0].startDate)} – {formatTime(visitEnd)}</p>
+                                      <p className="text-base font-semibold leading-tight tracking-tight tabular-nums text-[#241D21]">{formatTime(visit[0].startDate)} – {formatTime(visitEnd)}{overlapIcon}</p>
                                       <p className="mt-1 flex flex-wrap gap-x-1 text-[10px] font-medium text-[#6F6269]">
                                         {dateFilter.from !== dateFilter.to && <><span>{formatDate(booking.startDate)}</span><span aria-hidden="true">·</span></>}<span>{formatDuration(visit[0].startDate, visitEnd)}</span>
                                       </p>
@@ -7383,7 +7390,7 @@ export function AppointmentsBrowser({
                                   ) : (
                                     <div>
                                       <p className="text-[9px] font-black uppercase tracking-wider text-[#7B6872]">{formatDate(booking.startDate)}</p>
-                                      <p className="mt-1 text-sm font-black tabular-nums text-[#241D21]">{formatTime(visit[0].startDate)} – {formatTime(visitEnd)}</p>
+                                      <p className="mt-1 text-sm font-black tabular-nums text-[#241D21]">{formatTime(visit[0].startDate)} – {formatTime(visitEnd)}{overlapIcon}</p>
                                       <p className="mt-1 text-[9px] font-bold uppercase tracking-wider text-[#8A7E84]">{formatDuration(visit[0].startDate, visitEnd)}</p>
                                     </div>
                                   )}

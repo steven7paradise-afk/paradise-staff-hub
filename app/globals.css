@@ -371,10 +371,6 @@ html:not(.dark) .paradise-theme-root {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18) !important;
 }
 
-.dark .repubblica-agenda .appointments-board-card[data-appointment-overlap="true"] {
-  box-shadow: inset 0 0 0 2px #53a99f !important;
-}
-
 .dark .repubblica-agenda-legend :is(h2, button, [aria-label="Legenda agenda"]) {
   color: #e7dfe3;
 }
@@ -4009,7 +4005,6 @@ html.dark .app-content-surface .notification-register :is(
 .repubblica-agenda-legend{display:flex;align-items:center;flex-direction:row-reverse;gap:20px}
 .repubblica-agenda-legend>div{margin:0}
 .repubblica-agenda-legend>div:last-child{flex:auto}
-[aria-label="Legenda agenda"]>span:first-child span{border-color:#9771c2}
 [aria-label="Legenda agenda"]>span:nth-child(2){display:none}
 .agenda-flow{gap:12px}
 .agenda-flow>*{flex-basis:calc((100% + 12px)/var(--slots) - 12px)}
@@ -4029,7 +4024,6 @@ html.dark .app-content-surface .notification-register :is(
 .repubblica-agenda .agenda-flow .appointments-board-card{border:1px solid #ece3ea;border-radius:16px;box-shadow:0 3px 8px #55304705;padding:13px}
 .repubblica-agenda .agenda-flow [data-appointment-state=completato]{background:white!important;border-color:#ebe2e9!important}
 .agenda-flow [data-appointment-state=completato] .visit-time .appointments-board-status{background:#f3eefb!important;color:#664b89!important;border:none}
-.repubblica-agenda .agenda-flow [data-appointment-overlap=true]{box-shadow:inset 0 0 0 2px #9771c2!important}
 .repubblica-agenda .agenda-flow .appointments-board-card:hover{border-color:#d97da9!important}
 .agenda-flow .visit-time{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-right:22px}
 .agenda-flow .visit-time p:first-child{font-size:15px;color:#60435c}
@@ -4084,7 +4078,6 @@ position:relative;background:white!important;border:0!important;border-bottom:1p
 .repubblica-agenda .agenda-flow .appointments-board-card[data-appointment-state=non_presentato]{--ink:#a4273e;--tint:#ffe7eb;--dot:#df5565}
 .repubblica-agenda .agenda-flow .appointments-board-card[data-appointment-state=canceled]{--ink:#606060;--tint:#eaeaea;--dot:#818181}
 .repubblica-agenda .agenda-flow .appointments-board-card[data-appointment-state]:hover{background:#fafafa!important}
-.repubblica-agenda .agenda-flow .appointments-board-card[data-appointment-overlap=true]{box-shadow:inset 0 0 0 2px #9771c2!important}
 .agenda-flow .appointments-board-card:before{content:'';position:absolute;left:4px;top:24px;bottom:18px;width:2px;background:var(--tint)}
 .agenda-flow .appointments-board-card:after{content:'';position:absolute;left:1px;top:22px;width:8px;height:8px;border-radius:50%;background:var(--dot)}
 .agenda-flow .visit-time{display:contents}
@@ -4316,6 +4309,10 @@ position:relative;background:white!important;border:0!important;border-bottom:1p
  border-radius:17px;border-color:color-mix(in srgb,var(--dot) 60%,white)!important;
  box-shadow:inset 0 1px 0 white,0 3px 7px #3d213606,0 7px 18px #3d213604;
  padding-inline:18px 10px;transition:box-shadow .16s ease,border-color .16s ease
+}
+.repubblica-agenda .agenda-flow .appointments-board-card[data-appointment-state=completato]{
+ background:linear-gradient(145deg,#effbf4,#dcf6e7)!important;
+ --tint:#c7eedb;
 }
 .repubblica-agenda .agenda-flow .appointments-board-card[data-appointment-state=iniziato]{
  background:linear-gradient(145deg,#fff1f6,#ffe4ef)!important;

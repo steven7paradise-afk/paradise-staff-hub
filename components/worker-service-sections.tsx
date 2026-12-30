@@ -4,11 +4,12 @@ import { useId, useState, type ReactNode } from "react";
 import { CalendarDays, Scissors, NotebookPen, Check, ChevronDown, Pencil, Plus, Trash2, FileText } from "lucide-react";
 import { CLIENT_CONTROL_SERVICE_OPTIONS, SECONDARY_SERVICE_OPTIONS } from "@/lib/client-control-service-rules";
 import { appointmentStaffDisplayName } from "@/lib/appointment-staff-access";
-import { cleanWorkerServiceDetail, workerServiceKey, workerServiceNote, type WorkerServiceSection } from "@/lib/worker-service-sections";
+import { noteFirstName, cleanWorkerServiceDetail, workerServiceKey, workerServiceNote, type WorkerServiceSection } from "@/lib/worker-service-sections";
 import styles from "./worker-service-sections.module.css";
 
 type Props = {
   teamShown?: boolean;
+  writerName?: string | null;
   saveStatus?: ReactNode;
   officeNote: string;
   serviceDate?: string;
@@ -21,7 +22,7 @@ type Props = {
   onEditOfficeNote?: () => void;
 };
 
-export function WorkerServiceSections({ teamShown, saveStatus, officeNote, serviceDate, workers, sections, onChange, canDeleteNote = false, disabled = false, completionChecks, onEditOfficeNote }: Props) {
+export function WorkerServiceSections({ writerName, teamShown, saveStatus, officeNote, serviceDate, workers, sections, onChange, canDeleteNote = false, disabled = false, completionChecks, onEditOfficeNote }: Props) {
   const uid = useId();
   const [officeOpen, setOfficeOpen] = useState(false);
   const [edit, setEdit] = useState<{id:string; index:number; original:string; text:string} | null>(null);
@@ -39,7 +40,9 @@ export function WorkerServiceSections({ teamShown, saveStatus, officeNote, servi
   function addDetail(section: WorkerServiceSection) {
     const text = section.draftDetail.trim();
     if (!text || section.details.length >= 30) return;
-    change(workerServiceKey(section), { details: [...section.details, text], draftDetail: "" });
+    const signatures = section.details.map((_, i) => section.signatures?.[i] ?? null);
+    signatures.push({ id: crypto.randomUUID(), name: noteFirstName(writerName) });
+    change(workerServiceKey(section), { details: [...section.details, text], signatures, draftDetail: "" });
   }
   return <div className={styles.root}>
     <header className={styles.toolbar}>
@@ -143,7 +146,9 @@ export function WorkerServiceSections({ teamShown, saveStatus, officeNote, servi
                           setEdit(null);
                         }}>Applica</button>
                       </div> : <>
-                      <p>{detail}</p>
+                      <p>{detail}{section.signatures?.[detailIndex]?.name && (
+                        <small className={styles.signature}>{section.signatures[detailIndex]?.name}</small>
+                      )}</p>
                       {canDeleteNote && <button type="button" title="Modifica nota" aria-label={`Modifica nota ${detailIndex + 1} di ${name}`} onClick={() => setEdit({id:panelId,index:detailIndex,original:raw,text:detail})}><Pencil size={16}/></button>}
                       {canDeleteNote && <button type="button" title="Elimina nota" className={styles.deleteNote}
                         aria-label={`Elimina nota ${detailIndex + 1} di ${name}`}
@@ -153,7 +158,10 @@ export function WorkerServiceSections({ teamShown, saveStatus, officeNote, servi
 ${detail}
 
 I servizi e le eventuali copie già inviate a Shopify restano invariati.`)) return;
-                          change(workerServiceKey(section), { details: section.details.filter((_, i) => i !== detailIndex) });
+                          change(workerServiceKey(section), {
+                            details: section.details.filter((_, i) => i !== detailIndex),
+                            signatures: section.signatures?.filter((_, i) => i !== detailIndex),
+                          });
                         }}><Trash2 size={16} /></button>}
                       </>}
                     </div>;

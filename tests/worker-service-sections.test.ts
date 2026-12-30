@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { removesServiceNote, canDeleteServiceNote, emptyWorkerService, workerServiceKey, reconcileWorkerServices, orderedServiceStaff, parseWorkerServices, restoreWorkerServices, combinedWorkerServiceNote, workerServiceNote } from "../lib/worker-service-sections";
+import { signServiceNotes, removesServiceNote, canDeleteServiceNote, emptyWorkerService, workerServiceKey, reconcileWorkerServices, orderedServiceStaff, parseWorkerServices, restoreWorkerServices, combinedWorkerServiceNote, workerServiceNote } from "../lib/worker-service-sections";
 
 const fallback = { services: [], grammi: "", lunghezza: "", fasce: "", atteggiamento: "" };
 test("board owner remains first and duplicate collaborators are removed", () => {
@@ -79,4 +79,24 @@ test("only admins may remove a saved detail, including duplicate text and reassi
   assert.equal(removesServiceNote([a,b], [{...a, details: ["nota"]}, b]), true);
   assert.equal(removesServiceNote([a,b], [{...b, details: ["altra","nota","nota"]}]), true);
   assert.equal(removesServiceNote([a,b], [{...a, slot: "additional"}, b]), true);
+});
+
+test("service notes keep their own writer across reload, corrections and deletion", () => {
+  const section = { ...emptyWorkerService("a"), details: ["Piega"] };
+  const id = crypto.randomUUID();
+  const first = signServiceNotes([{ ...section, signatures: [{id, name:"Falso"}] }], [], "Aurora Dassisti");
+  assert.deepEqual(first[0].signatures, [{id, name:"Aurora"}]);
+  const second = signServiceNotes([{ ...section, details: ["Piega", "Piega"],
+    signatures: [{id, name:"Altro"}, {id:crypto.randomUUID(), name:"Altro"}] }], first, "Melissa Jaku");
+  const [restored] = restoreWorkerServices({worker_service_sections:second}, ["a"], "", fallback);
+  assert.deepEqual(restored.signatures?.map(x => x?.name), ["Aurora","Melissa"]);
+  const edited = signServiceNotes([{...restored, details:["Piega morbida"], signatures:restored.signatures?.slice(1)}], second, "Steven");
+  assert.equal(edited[0].signatures?.[0]?.name, "Melissa");
+  assert.equal(workerServiceNote(edited[0]).includes("Melissa"), false);
+});
+
+test("old unsigned notes stay unsigned and new notes use the current writer", () => {
+  const old = {...emptyWorkerService("a"), details:["Prima"]};
+  const [updated] = signServiceNotes([{...old, details:["Prima","Seconda"]}], [old], "Elisa Ferri");
+  assert.deepEqual(updated.signatures?.map(x => x?.name), [undefined, "Elisa"]);
 });

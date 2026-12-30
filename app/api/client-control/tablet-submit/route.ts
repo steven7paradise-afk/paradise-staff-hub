@@ -4,7 +4,7 @@ import { canAssignAppointmentOfficeStaff } from "@/lib/appointment-office-staff"
 import { visibleAgendaRange, type AppointmentAgendaRevision } from "@/lib/appointment-range-revision";
 import { saveAppointmentStatus, type AppointmentStatusEntry } from "@/lib/appointment-status-store";
 import { isAlwaysActiveAppointmentStaff } from "@/lib/appointment-staff-access";
-import { canDeleteServiceNote, removesServiceNote, combinedWorkerServiceNote, reconcileWorkerServices, orderedServiceStaff, parseWorkerServices, type WorkerServiceSection } from "@/lib/worker-service-sections";
+import { signServiceNotes, canDeleteServiceNote, removesServiceNote, combinedWorkerServiceNote, reconcileWorkerServices, orderedServiceStaff, parseWorkerServices, type WorkerServiceSection } from "@/lib/worker-service-sections";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies, headers } from "next/headers";
 import { auth } from "@/lib/auth";
@@ -153,6 +153,7 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json().catch(() => null) as {
+    fromAppointmentPc?: boolean;
     salon?: string;
     clientName?: string;
     email?: string;
@@ -672,6 +673,15 @@ export async function POST(request: NextRequest) {
   const previousAnswers = existingResponse
     ? ((existingResponse.answers || {}) as Record<string, unknown>)
     : null;
+  if (workerServices && cleanAnswers.worker_service_sections) {
+    const writer = body?.fromAppointmentPc === true && !operationalUser?.isPC
+      ? await getOperationalUser(request, { requirePcWorker: true })
+      : operationalUser;
+    cleanAnswers.worker_service_sections = signServiceNotes(
+      workerServices, previousAnswers?.worker_service_sections,
+      writer?.id && writer.id !== "PC_CASSA" ? writer.name : null,
+    );
+  }
   if (!isDraft && !isFinito && !isNoShow) {
     // Keep the first completion date: editing a receipt tomorrow must not count it twice.
     cleanAnswers.client_control_completed_at = previousAnswers?.client_control_completed_at

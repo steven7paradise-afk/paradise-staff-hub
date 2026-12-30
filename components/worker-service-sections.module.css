@@ -166,3 +166,5 @@
 :global(.duo) .options button[aria-pressed=true]{background:#ffe2ef;color:#84284f;border-color:#eeaacb}
 
 :global(.duo) .note{background:#fff6fa;border-radius:18px}
+
+.detailRow .signature {display:block;margin-top:3px;color:#963659;font-size:12px;font-weight:600;line-height:1.4}
