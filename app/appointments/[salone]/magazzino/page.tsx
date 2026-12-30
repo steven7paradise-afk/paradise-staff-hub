@@ -45,7 +45,7 @@ export default async function Page({
             "repubblica",
             jar.get(appointmentsPcWorkerCookieName)?.value,
           );
-    if (!operator || ("arrivalOnly" in operator && operator.arrivalOnly))
+    if (!operator || ("arrivalOnly" in operator && operator.arrivalOnly) || ("office" in operator && operator.office))
       redirect("/appointments/repubblica");
     display = { name: operator.name || "Staff", photo_url: null };
   }

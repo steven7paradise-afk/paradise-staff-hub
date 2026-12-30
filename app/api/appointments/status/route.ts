@@ -7,7 +7,7 @@ import { CLIENT_CONTROL_FIELD_IDS, isClientControlFormName } from "@/lib/client-
 import { visibleAgendaRange } from "@/lib/appointment-range-revision";
 import { canRecordEarlyAppointmentArrival, isAppointmentArrivalStatus, isBeforeSalonOpening } from "@/lib/appointment-arrival-access";
 import { appointmentDateKey } from "@/lib/appointment-date";
-import { appointmentStatusContext, hasAvailableAssignedAppointmentWorker, hasPresentAppointmentWorker } from "@/lib/appointment-status-access";
+import { appointmentStatusContext, serviceStartError } from "@/lib/appointment-status-access";
 import { normalizeAppointmentStatus } from "@/lib/appointment-status";
 import { canAccessForUser } from "@/lib/roles";
 
@@ -125,16 +125,8 @@ export async function POST(request: NextRequest) {
       }
     }
     if (isStartingService && bookingContext) {
-      const { workers, eligibleLocationIds, scheduledAt } = bookingContext;
-      const authorizedOperator = canRecordEarlyAppointmentArrival(operationalUser) ||
-        await hasPresentAppointmentWorker([operationalUser.id], eligibleLocationIds, transitionAt);
-      if (!authorizedOperator || appointmentDateKey(scheduledAt) !== appointmentDateKey(transitionAt) ||
-        !await hasAvailableAssignedAppointmentWorker(workers, eligibleLocationIds, transitionAt)) {
-        return NextResponse.json({
-          code: "ATTENDANCE_REQUIRED",
-          error: "Per iniziare il servizio, una lavoratrice assegnata deve avere timbrato l’ingresso in questa sede.",
-        }, { status: 403 });
-      }
+      const error = await serviceStartError(operationalUser, bookingContext, transitionAt);
+      if (error) return NextResponse.json({ code: "SERVICE_START_DENIED", error }, { status: 403 });
     }
 
     if (status === "COMPLETATO" && !(await hasConfirmedClientControl(bookingId))) {

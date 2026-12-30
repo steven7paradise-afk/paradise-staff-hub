@@ -34,6 +34,7 @@ function fixture(t: TestContext, options: { mode?: PCAccessMode; receptionist?: 
     email: null,
     role: "DIPENDENTE",
     mansione: options.receptionist === false ? "Parrucchiera" : "Receptionist",
+    location: { name: "Salone Repubblica" },
     sede_id: locationId,
     pin_hash: PIN_HASH,
     photo_url: null,
@@ -225,3 +226,28 @@ test("explicit logout clears all operator grants while preserving the activated 
   }
   assert.equal(response.cookies.get(appointmentsPcCookieName), undefined);
 });
+
+for (const mode of ["worker", "reception"] as const) {
+  test(`office full PIN opens the ${mode} agenda without clocking in`, async t => {
+    const { token, user } = fixture(t, {mode, receptionist:false});
+    user.location.name = "Ufficio Paradise";
+    user.sede_id = "office";
+    const pc = { [appointmentsPcCookieName]: token };
+    const prefix = await enterPin(request("pin-entry", pc, {pin: PIN.slice(0,2), salone:"repubblica"}));
+    assert.equal(prefix.status,400);
+    const login = await enterPin(request("pin-entry", pc, {pin: PIN, salone:"repubblica"}));
+    assert.equal(login.status,200);
+    const {worker} = await login.json();
+    assert.equal(worker.arrivalOnly,false);
+    assert.equal(worker.status,"OUT");
+    const cookies = {...pc, ...operatorCookies(login)};
+    const active = await recordActivity(request("activity",cookies,{activityAgeMs:1000}));
+    assert.equal(active.status,200);
+    const grant = mode === "worker" ? appointmentPcArrivalCookieName : appointmentPcReceptionCookieName;
+    const unsigned = await recordActivity(request("activity",{...cookies,[grant]:""},{activityAgeMs:1000}));
+    assert.equal(unsigned.status,401);
+    user.location.name = "Salone Duomo";
+    const moved = await recordActivity(request("activity",cookies,{activityAgeMs:1000}));
+    assert.equal(moved.status,401);
+  });
+}

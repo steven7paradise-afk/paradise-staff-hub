@@ -1,3 +1,4 @@
+import { isAppointmentOfficeLocation } from "./appointment-office-staff";
 import { isAppointmentPinOnlyRole } from "./appointment-pin-entry";
 import { canRecordEarlyAppointmentArrival } from "./appointment-arrival-access";
 import { appointmentSalonForPC, isAppointmentStaffLocationForPC } from "./appointments-pc-auth";
@@ -16,10 +17,14 @@ export async function findAppointmentPcArrivalOperator(
 
   const worker = await prisma.user.findFirst({
     where: { id: session.userId, active: true, employee_status: { not: FORMER_EMPLOYEE_STATUS } },
-    select: { id: true, name: true, email: true, role: true, mansione: true, sede_id: true },
+    select: { id: true, name: true, email: true, role: true, mansione: true, sede_id: true, location: { select: { name: true } } },
   });
-  if (!worker || !canRecordEarlyAppointmentArrival(worker)) return null;
+  if (!worker) return null;
+  if (!session.arrivalOnly && !isAppointmentPinOnlyRole(worker.role) && isAppointmentOfficeLocation(worker.location?.name)) {
+    return { ...worker, office: true, arrivalOnly: false };
+  }
+  if (!canRecordEarlyAppointmentArrival(worker)) return null;
   if (!isAppointmentPinOnlyRole(worker.role) &&
     (!worker.sede_id || !await isAppointmentStaffLocationForPC(locationId, worker.sede_id))) return null;
-  return { ...worker, arrivalOnly: session.arrivalOnly };
+  return { ...worker, office: false, arrivalOnly: session.arrivalOnly };
 }

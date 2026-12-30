@@ -7,6 +7,8 @@ import { requiresBuenosAiresPcCassa } from "@/lib/pc-cassa-access";
 import { canAccessSalonShiftModules } from "@/lib/salon-shift-access";
 import { prisma } from "@/lib/prisma";
 import { checkPCAuthorization, appointmentsPcCookieName, appointmentsPcWorkerCookieName } from "@/lib/appointments-pc-auth";
+import { appointmentPcArrivalCookieName } from "@/lib/appointment-pc-arrival-session";
+import { findAppointmentPcArrivalOperator } from "@/lib/appointment-pc-arrival-operator";
 import { appointmentPcReceptionCookieName } from "@/lib/appointment-pc-reception-session";
 import { findAppointmentPcReceptionOperator } from "@/lib/appointment-pc-reception-operator";
 import type { Role } from "@/lib/roles";
@@ -52,6 +54,11 @@ export default async function ServiceFormsPage(props: { searchParams: Promise<{ 
     ? await findAppointmentPcReceptionOperator(pcAuth, pcToken, cookieStore.get(appointmentPcReceptionCookieName)?.value)
     : null;
   if (pcAuth?.accessMode === "reception" && (!receptionOperator || receptionOperator.arrivalOnly)) redirect("/appointments/repubblica?choose=1");
+  const arrivalToken = cookieStore.get(appointmentPcArrivalCookieName)?.value;
+  const pcOperator = receptionOperator ?? (pcAuth && arrivalToken
+    ? await findAppointmentPcArrivalOperator(pcAuth.locationId, pcToken, arrivalToken)
+    : null);
+  if (pcOperator?.office) redirect("/appointments/repubblica");
   if (pcAuth) {
       isPC = true;
       sessionUser = {

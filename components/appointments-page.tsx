@@ -1,3 +1,4 @@
+import { appointmentsPcWorkerCookieName } from "@/lib/appointments-pc-auth";
 import { CowlendarSyncButton } from "./cowlendar-sync-button";
 import { noteAudience, noteManager, visibleNote } from "@/lib/note-audience";
 import { noteWorkers } from "@/lib/note-workers";
@@ -15,6 +16,8 @@ import { canWorkAcrossAppointmentLocations, isAlwaysActiveAppointmentStaff, matc
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { AppointmentsBrowser } from "@/components/appointments-browser";
+import { isAppointmentOfficeLocation } from "@/lib/appointment-office-staff";
+import { isAppointmentPinOnlyRole } from "@/lib/appointment-pin-entry";
 import { AppShell } from "@/components/app-shell";
 import { auth } from "@/lib/auth";
 import { canManageAppointmentOfficeNotes } from "@/lib/appointment-office-note-access";
@@ -233,6 +236,7 @@ export default async function AppointmentsPage({
   searchParams,
   forcePcSalon,
   pcArrivalOnly = false,
+  officeAgenda = false,
   repubblicaBoard = false,
   navigationBasePath,
   pageTitle = "Appuntamenti",
@@ -241,6 +245,7 @@ export default async function AppointmentsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
   forcePcSalon?: AppointmentSalonSlug;
   pcArrivalOnly?: boolean;
+  officeAgenda?: boolean;
   repubblicaBoard?: boolean;
   navigationBasePath?: string;
   pageTitle?: string;
@@ -349,6 +354,8 @@ export default async function AppointmentsPage({
   const allowLegacyBuenosAires = Boolean(isRepubblicaPc && locations && repubblicaIncludesLegacyBuenosAires(locations, pcLocationId));
   const isArchive = resolvedSearchParams.scope === "all" && !isRepubblicaPc && !arrivalOnly;
   const appointmentRange = resolveAppointmentsRange(isRepubblicaPc ? { ...resolvedSearchParams, scope: undefined } : resolvedSearchParams);
+  // The generic /appointments entry can also be opened from a salon PC.
+  const selectedPcId = cookieStore.get(appointmentsPcWorkerCookieName)?.value;
   const useRepubblicaBoard = repubblicaBoard && (!isPC || isRepubblicaPc);
   const updateOnChange = useRepubblicaBoard && appointmentsRealtimeEnabled();
   const [agenda, localUsers, activeLocations] = await Promise.all([
@@ -395,6 +402,10 @@ export default async function AppointmentsPage({
     ? matchUserByTeamName(localUsers, kioskWorkerName)
     : null;
 
+  const selectedPcUser = isRepubblicaPc && !forcePcSalon && selectedPcId
+    ? localUsers.find(user => user.id === selectedPcId) : null;
+  const agendaOnly = arrivalOnly || officeAgenda || Boolean(selectedPcUser &&
+    !isAppointmentPinOnlyRole(selectedPcUser.role) && isAppointmentOfficeLocation(selectedPcUser.location?.name));
   const cowlendarTeamOptionsByName = new Map<string, { id: string; name: string; role: string; locationName?: string | null; photoUrl?: string | null }>();
   const cowlendarTeammates = safeBookings.flatMap((booking) => booking.teammates ?? []);
 
@@ -662,6 +673,9 @@ export default async function AppointmentsPage({
       subtitle="Agenda interna appuntamenti."
       role={role}
       hideHeader
+      agendaMenu={agendaOnly ? "agenda" : useRepubblicaBoard && !isPC && hasAdministratorSession ? "salon" : undefined}
+      hideDesktopControls={useRepubblicaBoard}
+      edgeToEdgeMain={useRepubblicaBoard}
       pcMode={isPC}
       pcArrivalOnly={pcArrivalOnly}
       pcSalon={useRepubblicaBoard ? "repubblica" : pcSalon}

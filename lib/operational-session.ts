@@ -63,11 +63,13 @@ export async function getOperationalUser(
     session?.user?.id && ["ZERO", "SUPER_ADMIN", "ADMIN"].includes(session.user.role),
   );
   if (pcAuth && !(options?.preferAuthenticatedAdmin && hasAuthenticatedAdmin)) {
+    const agendaRequest = request.nextUrl.pathname.startsWith("/api/appointments/") ||
+      request.nextUrl.pathname.startsWith("/api/client-control/");
     if (pcAuth.accessMode === "reception") {
       const operator = await findAppointmentPcReceptionOperator(
         pcAuth, pcToken, request.cookies.get(appointmentPcReceptionCookieName)?.value,
       );
-      if (!operator || (operator.arrivalOnly && !options?.allowReceptionArrival)) return null;
+      if (!operator || (operator.office && !agendaRequest) || (operator.arrivalOnly && !options?.allowReceptionArrival)) return null;
       return {
         id: operator.id,
         name: appointmentStaffDisplayName(operator.name, operator.id),
@@ -81,12 +83,13 @@ export async function getOperationalUser(
       };
     }
     const token = request.cookies.get(appointmentPcArrivalCookieName)?.value;
-    if (token && (options?.allowReceptionArrival || options?.allowPcOwnerStart)) {
+    if (token && (agendaRequest || options?.allowReceptionArrival || options?.allowPcOwnerStart)) {
       const operator = await findAppointmentPcArrivalOperator(
         pcAuth.locationId, pcToken, token,
       );
-      if (operator && (options.allowReceptionArrival ||
-        (options.allowPcOwnerStart && !operator.arrivalOnly && isAlwaysActiveAppointmentStaff(operator.name, operator.id)))) return {
+      if (operator && (operator.office ? agendaRequest && selectedWorkerIdentity(request) === operator.id :
+        options?.allowReceptionArrival ||
+        (options?.allowPcOwnerStart && !operator.arrivalOnly && (isAppointmentPinOnlyRole(operator.role) || isAlwaysActiveAppointmentStaff(operator.name, operator.id))))) return {
         id: operator.id,
         name: appointmentStaffDisplayName(operator.name, operator.id),
         email: operator.email,

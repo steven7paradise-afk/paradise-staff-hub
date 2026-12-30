@@ -63,11 +63,11 @@ export default async function SalonAppointmentsPage({
   const receptionOperator = receptionMode && pcAuth
     ? await findAppointmentPcReceptionOperator(pcAuth, pcToken, cookieStore.get(appointmentPcReceptionCookieName)?.value)
     : null;
-  const arrivalOperator = !selectedWorker && pcAuth && pcSalon === "repubblica"
+  const arrivalOperator = !receptionMode && pcAuth && pcSalon === "repubblica"
     ? await findAppointmentPcArrivalOperator(pcAuth.locationId, pcToken, cookieStore.get(appointmentPcArrivalCookieName)?.value)
     : null;
-  const arrivalOnly = arrivalOperator?.arrivalOnly === true;
-  const selectedWorkerRecord = pcAuth
+  const arrivalOnly = !selectedWorker && arrivalOperator?.arrivalOnly === true;
+  const selectedWorkerRecord = arrivalOperator?.office && arrivalOperator.id === selectedWorker ? arrivalOperator : pcAuth
     ? await findAppointmentPcWorker(pcAuth.locationId, pcSalon, selectedWorker).catch(() => null)
     : null;
 
@@ -116,6 +116,7 @@ export default async function SalonAppointmentsPage({
       worker: appointmentStaffDisplayName(operator.name, operator.id),
     }),
     forcePcSalon: salone,
+    officeAgenda: "office" in operator && operator.office === true,
     pcArrivalOnly: receptionMode ? Boolean(receptionOperator?.arrivalOnly) : arrivalOnly,
     repubblicaBoard: salone === "repubblica" && !isAdminRemote,
   });

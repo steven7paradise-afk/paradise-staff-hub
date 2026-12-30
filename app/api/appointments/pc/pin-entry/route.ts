@@ -1,3 +1,4 @@
+import { isAppointmentOfficeLocation } from "@/lib/appointment-office-staff";
 import { appointmentLoginMarker } from "@/lib/appointment-idle-session";
 import { NextRequest, NextResponse } from "next/server";
 import { propose } from "@/lib/salon-music-store";
@@ -45,25 +46,26 @@ export async function POST(request: NextRequest) {
   const pinOnlyAdmin = worker && isAppointmentPinOnlyRole(worker.role);
   const state = worker ? deriveAttendanceState(worker.attendance_logs) : null;
   if (!worker) return NextResponse.json({ error: "PIN non riconosciuto. Inserisci il PIN personale completo di 4–6 cifre; se continua, chiedi alla reception di verificare il profilo." }, { status: 403 });
-  if (!alwaysActive && !pinOnlyAdmin && worker.sede_id !== null && worker.sede_id !== pc.locationId &&
+  const office = salon === "repubblica" && isAppointmentOfficeLocation(worker.location?.name);
+  if (!office && !alwaysActive && !pinOnlyAdmin && worker.sede_id !== null && worker.sede_id !== pc.locationId &&
     !(await appointmentStaffLocationsForPC(pc.locationId, salon)).includes(worker.sede_id)) {
     return NextResponse.json({ error: "PIN corretto, ma il profilo è associato a un'altra sede. Chiedi alla reception di verificare la sede del profilo e di questo PC." }, { status: 403 });
   }
   const isReceptionAtDevice = salon === "repubblica" && worker.sede_id !== null && isAppointmentReceptionist(worker);
   const receptionMode = pc.accessMode === "reception";
-  if (receptionMode && (!isReceptionAtDevice && !pinOnlyAdmin)) {
-    return NextResponse.json({ error: "Questo link è riservato alla Reception. Per lavorare usa il link Lavoratori." }, { status: 403 });
+  if (receptionMode && !office && (!isReceptionAtDevice && !pinOnlyAdmin)) {
+    return NextResponse.json({ error: "Questo link è riservato a Reception, Ufficio e amministratori. Per lavorare usa il link Lavoratori." }, { status: 403 });
   }
-  const arrivalOnly = isReceptionAtDevice && !alwaysActive && !pinOnlyAdmin && state?.status === "OUT";
-  if (!alwaysActive && !pinOnlyAdmin && !arrivalOnly && (!state || !["IN", "BREAK"].includes(state.status))) return NextResponse.json({ error: "PIN corretto, ma non risulti timbrato adesso. Registra l'ingresso e riprova." }, { status: 403 });
+  const arrivalOnly = !office && isReceptionAtDevice && !alwaysActive && !pinOnlyAdmin && state?.status === "OUT";
+  if (!office && !alwaysActive && !pinOnlyAdmin && !arrivalOnly && (!state || !["IN", "BREAK"].includes(state.status))) return NextResponse.json({ error: "PIN corretto, ma non risulti timbrato adesso. Registra l'ingresso e riprova." }, { status: 403 });
   if (body.musicProposal !== undefined) {
-    if (salon !== "repubblica" || arrivalOnly || request.headers.get("x-staff-music") !== "1") {
+    if (salon !== "repubblica" || (office && !pinOnlyAdmin && !alwaysActive) || arrivalOnly || request.headers.get("x-staff-music") !== "1") {
       return NextResponse.json({error:"Proposta non disponibile per questo profilo."},{status:403});
     }
     clearMobileLoginAttempts(limitKey);
     return propose(body.musicProposal, worker.id, appointmentStaffDisplayName(worker.name, worker.id));
   }
-  const needsArrivalGrant = salon === "repubblica" && (isReceptionAtDevice || pinOnlyAdmin);
+  const needsArrivalGrant = salon === "repubblica" && (office || isReceptionAtDevice || pinOnlyAdmin);
   const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
   if (needsArrivalGrant && !secret) return NextResponse.json({ error: "Accesso non disponibile. Riprova più tardi." }, { status: 503 });
   clearMobileLoginAttempts(limitKey);

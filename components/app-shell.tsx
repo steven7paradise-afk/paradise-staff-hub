@@ -14,6 +14,7 @@ import { hasTaskAccess } from "@/lib/task-access";
 import { resolveDrivePhotoUrl } from "@/lib/photo-url";
 import { cn } from "@/lib/utils";
 import { LogoutButton } from "@/components/logout-button";
+import { appointmentSidebar } from "@/lib/appointment-sidebar";
 import { SidebarFrame } from "@/components/sidebar-frame";
 import { ThemeRestorer, TopControls } from "@/components/top-controls";
 import { NotificationWatcher } from "@/components/notification-watcher";
@@ -112,7 +113,7 @@ function dedupeMenuItems<T extends { href: string }>(items: T[]) {
   });
 }
 
-export async function AppShell({ children, title, subtitle, role, hideHeader = false, hideMobileHeader = false, hidePageHeaderOnMobile = false, transparentMain = false, transparentMobileHeader = false, pcMode = false, pcArrivalOnly = false, pcSalon, pcDisplayUser = null, pcProfileChooserHrefOverride, remoteController = false, edgeToEdgeMain = false, hideDesktopControls = false, compactDarkSidebar = false, hideDesktopSidebar = false, hideAdminAssistant = false }: { children: React.ReactNode; title: string; subtitle?: string; role?: Role; hideHeader?: boolean; hideMobileHeader?: boolean; hidePageHeaderOnMobile?: boolean; transparentMain?: boolean; transparentMobileHeader?: boolean; pcMode?: boolean; pcArrivalOnly?: boolean; pcSalon?: AppointmentSalonSlug | null; pcDisplayUser?: { name: string; photo_url?: string | null } | null; pcProfileChooserHrefOverride?: string; remoteController?: boolean; edgeToEdgeMain?: boolean; hideDesktopControls?: boolean; compactDarkSidebar?: boolean; hideDesktopSidebar?: boolean; hideAdminAssistant?: boolean }) {
+export async function AppShell({ children, title, subtitle, role, hideHeader = false, hideMobileHeader = false, hidePageHeaderOnMobile = false, transparentMain = false, transparentMobileHeader = false, pcMode = false, agendaMenu, pcArrivalOnly = false, pcSalon, pcDisplayUser = null, pcProfileChooserHrefOverride, remoteController = false, edgeToEdgeMain = false, hideDesktopControls = false, compactDarkSidebar = false, hideDesktopSidebar = false, hideAdminAssistant = false }: { children: React.ReactNode; title: string; subtitle?: string; role?: Role; hideHeader?: boolean; hideMobileHeader?: boolean; hidePageHeaderOnMobile?: boolean; transparentMain?: boolean; transparentMobileHeader?: boolean; pcMode?: boolean; agendaMenu?: "agenda" | "salon"; pcArrivalOnly?: boolean; pcSalon?: AppointmentSalonSlug | null; pcDisplayUser?: { name: string; photo_url?: string | null } | null; pcProfileChooserHrefOverride?: string; remoteController?: boolean; edgeToEdgeMain?: boolean; hideDesktopControls?: boolean; compactDarkSidebar?: boolean; hideDesktopSidebar?: boolean; hideAdminAssistant?: boolean }) {
   const [session, branding] = await Promise.all([getRenderSession(), getBrandingTheme()]);
   const isPcCassa = pcMode;
   if (!session?.user?.id && !isPcCassa) redirect("/login");
@@ -441,6 +442,10 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
     if (pcArrivalOnly) sidebarItems = sidebarItems.filter(item => item.href === pcAppointmentsHref);
     effectiveSidebarConfig = [{ id: "pc-cassa", title: "", routes: sidebarItems.map(item => item.href) }];
   }
+  if (agendaMenu || receptionOperator?.office) {
+    sidebarItems = appointmentSidebar(sidebarItems, agendaMenu === "agenda" || Boolean(receptionOperator?.office));
+    effectiveSidebarConfig = [{ id: "pc-cassa", title: "", routes: sidebarItems.map(item => item.href) }];
+  }
   const aside = (
       <aside className={cn(
         "z-30 min-h-[calc(env(safe-area-inset-top)+80px)] w-full max-w-full border-b-0 border-transparent text-[color:var(--sidebar-text)] xl:min-h-0 xl:px-5 xl:py-4 xl:flex xl:h-full xl:flex-col xl:overflow-hidden xl:rounded-[28px] xl:bg-[color:var(--user-sidebar-color,var(--sidebar))]",
@@ -563,7 +568,7 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
         } : {}),
       } as React.CSSProperties}
       transparentMain={transparentMain}
-      forceCollapsed={isPcCassa || compactDarkSidebar}
+      forceCollapsed={isPcCassa || compactDarkSidebar || Boolean(agendaMenu)}
       hideDesktopSidebar={hideDesktopSidebar}
       directionSidebar
     />

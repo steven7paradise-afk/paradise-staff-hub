@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
   });
   const privileged = worker && (isAppointmentPinOnlyRole(worker.role) || isAlwaysActiveAppointmentStaff(worker.name, worker.id));
   if (!worker) return NextResponse.json({ error: "Profilo non disponibile." }, { status: 401 });
-  if (!privileged) {
+  if (!privileged && !(arrivalOperator?.office && arrivalOperator.id === workerId)) {
     const attendance = deriveAttendanceState(worker.attendance_logs);
     const allowedLocation = worker.sede_id !== null
       ? await isAppointmentStaffLocationForPC(pc.locationId, worker.sede_id)

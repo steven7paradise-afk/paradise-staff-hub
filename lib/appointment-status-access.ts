@@ -1,3 +1,5 @@
+import { isAppointmentPinOnlyRole } from "./appointment-pin-entry";
+import { canRecordEarlyAppointmentArrival } from "./appointment-arrival-access";
 import { appointmentDateKey } from "./appointment-date";
 import { agendaSalonScope, resolveAgendaAppointmentSalon } from "./appointment-booking-salon";
 import { appointmentSalonSlugFromName, repubblicaIncludesLegacyBuenosAires } from "./appointment-salon-url";
@@ -106,4 +108,24 @@ export async function hasAvailableAssignedAppointmentWorker(
   if (!eligibleLocationIds.length) return false;
   if (workers.some(worker => isAlwaysActiveAppointmentStaff(worker.name, worker.id))) return true;
   return hasPresentAppointmentWorker(workers.map(worker => worker.id), eligibleLocationIds, now);
+}
+
+export async function serviceStartError(
+  operator: { id: string; role: string; mansione?: string | null; isPC?: boolean; hasVerifiedPcArrivalSession?: boolean; arrivalOnly?: boolean },
+  context: Pick<NonNullable<Awaited<ReturnType<typeof appointmentStatusContext>>>, "workers" | "eligibleLocationIds" | "scheduledAt">,
+  now: Date,
+) {
+  const { workers, eligibleLocationIds, scheduledAt } = context;
+  if (operator.arrivalOnly) return "Questo profilo può registrare solo gli arrivi.";
+  if (appointmentDateKey(scheduledAt) !== appointmentDateKey(now)) return "Puoi iniziare solo gli appuntamenti di oggi.";
+  if (!eligibleLocationIds.length) return "Verifica la sede dell’appuntamento prima di iniziare.";
+  if (isAppointmentPinOnlyRole(operator.role) && (!operator.isPC || operator.hasVerifiedPcArrivalSession)) return null;
+  if (!canRecordEarlyAppointmentArrival(operator) &&
+      !await hasPresentAppointmentWorker([operator.id], eligibleLocationIds, now)) {
+    return "Prima di iniziare il servizio, timbra il tuo ingresso in questa sede.";
+  }
+  if (!await hasAvailableAssignedAppointmentWorker(workers, eligibleLocationIds, now)) {
+    return "Per iniziare il servizio, una lavoratrice assegnata deve avere timbrato l’ingresso in questa sede.";
+  }
+  return null;
 }
