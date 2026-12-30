@@ -53,6 +53,9 @@ export default async function Page({
   return (
     <AppShell
       title="Magazzino"
+      agendaMenu={admin ? "salon" : undefined}
+      hideDesktopControls
+      edgeToEdgeMain
       pcMode={!admin}
       pcSalon="repubblica"
       pcDisplayUser={display}

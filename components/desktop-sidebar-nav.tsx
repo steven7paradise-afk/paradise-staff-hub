@@ -80,7 +80,8 @@ export function DesktopSidebarNav({
   const isItemActive = (href: string) => directionSidebar ? href === activeHref : matchesPath(href);
 
   const normalizedSearch = directionSidebar ? normalizeSearch(searchQuery) : searchQuery.trim().toLowerCase();
-  const shortcuts = directionSidebar && !cashierMode && !normalizedSearch
+  const fixedSalonMenu = cashierMode || sidebarConfig?.some(folder => folder.id === "pc-cassa");
+  const shortcuts = directionSidebar && !fixedSalonMenu && !normalizedSearch
     ? directionShortcuts.flatMap((href) => {
         const item = items.find((entry) => entry.href === href);
         return item && (!sidebarConfig || sidebarConfig.some((folder) => folder.routes.includes(href))) ? [item] : [];
@@ -291,7 +292,7 @@ export function DesktopSidebarNav({
         </div>
       ) : null}
 
-      {!cashierMode ? <div className="sidebar-compact-tools mt-3 hidden shrink-0 flex-col items-center gap-1" aria-label="Strumenti rapidi">
+      {!fixedSalonMenu ? <div className="sidebar-compact-tools mt-3 hidden shrink-0 flex-col items-center gap-1" aria-label="Strumenti rapidi">
         <button
           type="button"
           onClick={openSidebarSearch}

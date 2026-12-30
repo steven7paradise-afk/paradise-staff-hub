@@ -442,6 +442,11 @@ export async function AppShell({ children, title, subtitle, role, hideHeader = f
     if (pcArrivalOnly) sidebarItems = sidebarItems.filter(item => item.href === pcAppointmentsHref);
     effectiveSidebarConfig = [{ id: "pc-cassa", title: "", routes: sidebarItems.map(item => item.href) }];
   }
+  if (agendaMenu === "salon" && !isPcCassa && !isFormerEmployee && salonShiftModulesEnabled &&
+      (!effectivePermissionSet || allowedRoutes.has("/service-forms")) &&
+      !sidebarItems.some(item => item.href === "/service-forms")) {
+    sidebarItems.push({ href: "/service-forms", label: "Cassa", iconName: "ReceiptText", section: "", badge: undefined });
+  }
   if (agendaMenu || receptionOperator?.office) {
     sidebarItems = appointmentSidebar(sidebarItems, agendaMenu === "agenda" || Boolean(receptionOperator?.office));
     effectiveSidebarConfig = [{ id: "pc-cassa", title: "", routes: sidebarItems.map(item => item.href) }];

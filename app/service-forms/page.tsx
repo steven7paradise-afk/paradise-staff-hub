@@ -135,6 +135,7 @@ export default async function ServiceFormsPage(props: { searchParams: Promise<{ 
       redirect("/pc-non-autorizzato");
     }
   }
+  const salonAdmin = hasAdministratorSession && !isPC && !isAdminRemoteController;
   const role = sessionUser.role as Role;
   const targetUserIdForSetup = sessionUser.id === "PC_CASSA" ? "u-super-admin" : sessionUser.id;
 
@@ -326,6 +327,9 @@ export default async function ServiceFormsPage(props: { searchParams: Promise<{ 
       role={role}
       hideHeader
       edgeToEdgeMain
+      agendaMenu={salonAdmin ? "salon" : undefined}
+      pcSalon={salonAdmin ? "repubblica" : undefined}
+      hideDesktopControls={salonAdmin || isPC}
       pcMode={isPC}
       remoteController={isAdminRemoteController}
       pcDisplayUser={pcDisplayUser}
