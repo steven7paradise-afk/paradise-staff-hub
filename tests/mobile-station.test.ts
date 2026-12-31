@@ -23,6 +23,8 @@ test("station uses the signed-in worker for lists and notes, including shared an
   const booking = (id: string, team: string[], salon = "Repubblica") => ({
     id,
     start_date: new Date().toISOString(),
+    end_date: new Date(Date.now() + 3600000).toISOString(),
+    confirmation_status: "CONFIRMED",
     service: { title: salon },
     teammates: team.map((id) => ({ id })),
   });
@@ -107,6 +109,8 @@ test("station uses the signed-in worker for lists and notes, including shared an
     visits.map((v: { id: string }) => v.id),
     ["mine", "shared"],
   );
+  assert.equal(visits[0].status, "PRENOTATO");
+  assert.equal(visits[0].end, bookings[0].end_date);
   assert.equal(visits[1].note, "");
   assert.equal(visits[0].officeNote, undefined);
   assert.equal(visits[1].officeNote, "Solo A");

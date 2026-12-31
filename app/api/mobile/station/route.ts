@@ -1,3 +1,4 @@
+import { normalizeAppointmentStatus } from "@/lib/appointment-status";
 import { stationPaymentLabels, syncStationPayment } from "@/lib/station-payment";
 import { visibleNote } from "@/lib/note-audience";
 import bcrypt from "bcryptjs";
@@ -240,7 +241,9 @@ export async function POST(request: Request) {
     const links = await stationPaymentLabels(notes);
     return reply({
       visits: visits
-        .map(({ booking: b }) => ({
+        .map(({ booking: b, status }) => ({
+          status: normalizeAppointmentStatus(status) ?? normalizeAppointmentStatus(b.confirmation_status),
+          end: b.end_date || null,
           id: b.id,
           start: b.start_date,
           customer:
