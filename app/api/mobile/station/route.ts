@@ -1,4 +1,5 @@
 import { normalizeAppointmentStatus } from "@/lib/appointment-status";
+import { isPinPrefixValidForUser } from "@/lib/pin";
 import { stationPaymentLabels, syncStationPayment } from "@/lib/station-payment";
 import { visibleNote } from "@/lib/note-audience";
 import bcrypt from "bcryptjs";
@@ -49,6 +50,14 @@ function blocked(attempts: Attempts | null | undefined) {
 async function validPin(scope: string, pin: unknown, digest: string | null, explain = false) {
   if (typeof pin !== "string" || !/^\d{4,6}$/.test(pin) || !digest)
     return explain ? reply({ error: "Inserisci il PIN personale Staff di 4–6 cifre." }, 400) : false;
+  return checkStationPin(scope, () => bcrypt.compare(pin, digest), explain);
+}
+
+function supportsShortPin(lookup: string | null | undefined) {
+  return Boolean((process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET) && lookup && /^[0-9a-f]{64}$/i.test(lookup));
+}
+
+async function checkStationPin(scope: string, verify: () => boolean | Promise<boolean>, explain = false) {
   const key = "station-attempts:" + scope;
   const allowed = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))::text`;
@@ -69,7 +78,7 @@ async function validPin(scope: string, pin: unknown, digest: string | null, expl
     });
     return { limited: false, attempts: value };
   });
-  if (allowed.limited || !(await bcrypt.compare(pin, digest))) {
+  if (allowed.limited || !(await verify())) {
     if (!explain) return false;
     return blocked(allowed.attempts) ?? reply({ error: "PIN errato. Usa il PIN personale Staff dell’amministratore connesso." }, 403);
   }
@@ -167,6 +176,7 @@ export async function POST(request: Request) {
       name: true,
       photo_url: true,
       pin_hash: true,
+      pin_prefix_lookup: true,
       role: true,
       attendance_logs: {
         where: {
@@ -194,15 +204,22 @@ export async function POST(request: Request) {
         id: u.id,
         name: u.name,
         photo: u.photo_url,
+        shortPin: supportsShortPin(u.pin_prefix_lookup),
       })),
     });
   if (body.action === "unlock") {
     const person = staff.find((u) => u.id === body.worker);
-    if (
-      !person ||
-      (await validPin("worker:" + person.id, body.pin, person.pin_hash)) !== true
-    )
+    if (!person || !person.pin_hash) return denied();
+    const scope = "worker:" + person.id;
+    if (body.pinPrefix !== undefined) {
+      const prefix = body.pinPrefix;
+      if (body.pin !== undefined || typeof prefix !== "string" || !/^\d{2}$/.test(prefix) ||
+          !supportsShortPin(person.pin_prefix_lookup)) return denied();
+      if (await checkStationPin(scope, () => isPinPrefixValidForUser(prefix, person.pin_prefix_lookup)) !== true)
+        return denied();
+    } else if (await validPin(scope, body.pin, person.pin_hash) !== true) {
       return denied();
+    }
     const session = token();
     const value = {
       ...base,
