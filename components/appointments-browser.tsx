@@ -1,4 +1,5 @@
 "use client";
+import { glowUpLabel } from "@/lib/glow-up";
 import { CowlendarSyncButton } from "./cowlendar-sync-button";
 import { useVisitTimes } from "@/components/use-visit-times";
 import { appointmentVisits, shopifyNotesForVisits } from "@/lib/appointment-visits";
@@ -1464,6 +1465,21 @@ export function AppointmentsBrowser({
   const [paradiseNotes, setParadiseNotes] = useState<Record<string, string>>(() =>
     Object.fromEntries(initialBookings.map((booking) => [booking.id, booking.paradiseNote || ""])),
   );
+  function renderGlowUp(services: typeof initialBookings) {
+    const label = glowUpLabel(services, paradiseNotes);
+    if (!label) return null;
+    const paid = label === "Pagato tutto";
+    const promo = label === "Promo";
+    const title = "The Last Glow Up · " + (paid || promo ? label : "Saldo " + label);
+    const color = paid ? "bg-emerald-100 text-emerald-900" : promo ? "bg-pink-100 text-pink-900" : "bg-orange-100 text-orange-900";
+    return (
+      <span role="img" aria-label={title} title={title}
+        className={`mr-1 inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-1.5 py-0.5 align-middle text-xs font-bold tracking-normal ${color}`}>
+        <Sparkles size={14} strokeWidth={2.4} aria-hidden="true" />
+        {paid ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : !promo && label}
+      </span>
+    );
+  }
   const [shopifyNotesByBooking, setShopifyNotesByBooking] = useState<Record<string, string>>({});
   const visitShopifyNotes = useMemo(
     () => shopifyNotesForVisits(initialBookings, shopifyNotesByBooking),
@@ -6971,7 +6987,7 @@ export function AppointmentsBrowser({
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="truncate text-base font-black text-[#211A1E]">{booking.customerName}</p>
+                            <p className="truncate text-base font-black text-[#211A1E]">{renderGlowUp([booking])}{booking.customerName}</p>
                             <p className="mt-1 text-xs font-bold tabular-nums text-[#6F5662]">
                               {formatDate(booking.startDate)} · {formatTime(booking.startDate)}–{formatTime(booking.endDate)}
                             </p>
@@ -7457,7 +7473,7 @@ export function AppointmentsBrowser({
                                   </div>
                                 </div>
                                 <div className="customer-line">
-                                <p className={`visit-name mt-3 text-[#241D21] ${repubblicaBoard ? "text-[17px] font-bold leading-tight" : "truncate text-sm font-black"}`} title={booking.customerName}>{booking.customerName}</p>
+                                <p className={`visit-name mt-3 text-[#241D21] ${repubblicaBoard ? "text-[17px] font-bold leading-tight" : "truncate text-sm font-black"}`} title={booking.customerName}>{renderGlowUp(visit)}{booking.customerName}</p>
                                 {(paradiseNote || canEditOffice) && <button type="button" className="office-trigger" data-note={paradiseNote ? status==="COMPLETATO" ? "done" : "filled" : "empty"}
                                   title={noteAction} aria-label={noteAction+" · "+booking.customerName}
                                   onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}
@@ -7594,7 +7610,7 @@ export function AppointmentsBrowser({
 
                       <div className="min-w-0 space-y-0.5 xl:space-y-1">
                         <p className="truncate text-xs font-black text-[#1F1F1F] xl:text-sm xl:font-semibold">
-                          {booking.customerName}
+                          {renderGlowUp([booking])}{booking.customerName}
                         </p>
                         <p className="flex items-center gap-1 truncate text-[10px] font-medium text-[#6F625C] xl:text-xs">
                           <Phone className="size-3.5 text-[#A56A42]" />
@@ -8345,7 +8361,7 @@ export function AppointmentsBrowser({
                           >
                             <p className="truncate text-[11px] font-black text-[#171717]">
                               {formatTime(booking.startDate)} ·{" "}
-                              {booking.customerName}
+                              {renderGlowUp([booking])}{booking.customerName}
                             </p>
                             {booking.bookingStr ? (
                               <p className="mt-1 truncate text-[10px] font-bold text-[#C66170]">
@@ -8413,7 +8429,7 @@ export function AppointmentsBrowser({
                         >
                           <p className="truncate text-xs font-black text-[#171717]">
                             {formatTime(booking.startDate)} ·{" "}
-                            {booking.customerName}
+                            {renderGlowUp([booking])}{booking.customerName}
                           </p>
                           <AppointmentNotePreviews
                             notes={getBookingNotePreviews(
@@ -8485,7 +8501,7 @@ export function AppointmentsBrowser({
                       </div>
                       <div className="min-w-0">
                         <p className="truncate text-lg font-black text-[#171717]">
-                          {booking.customerName}
+                          {renderGlowUp([booking])}{booking.customerName}
                         </p>
                         <p className="mt-1 truncate text-sm font-black uppercase text-[#C66170]">
                           {formatTime(booking.startDate)} ·{" "}
@@ -8525,7 +8541,7 @@ export function AppointmentsBrowser({
                     <div className="rounded-2xl bg-[#FAFAFA] p-3 lg:bg-transparent lg:p-0">
                       <p className="flex items-center gap-1 text-sm font-black text-[#171717]">
                         <UserRound className="size-4 text-[#C66170]" />
-                        {booking.customerName}
+                        {renderGlowUp([booking])}{booking.customerName}
                       </p>
                       <p className="mt-1 flex items-center gap-1 truncate text-xs font-bold text-black/50">
                         <Phone className="size-3.5 text-black/35" />
@@ -8693,7 +8709,7 @@ export function AppointmentsBrowser({
                     <div className="rounded-2xl bg-[#FAFAFA] p-3 lg:bg-transparent lg:p-0">
                       <p className="flex items-center gap-1 text-sm font-black text-[#171717]">
                         <UserRound className="size-4 text-black/35" />
-                        {booking.customerName}
+                        {renderGlowUp([booking])}{booking.customerName}
                       </p>
                       <div className="mt-2 space-y-1 text-xs font-bold text-black/50">
                         <p className="flex items-center gap-1">
