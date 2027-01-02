@@ -649,8 +649,8 @@ export default async function AppointmentsPage({
         createdAt: booking.created_at || null,
         updatedAt: booking.updated_at || null,
         notesText: notesText || null,
-        glowUp: useRepubblicaBoard && !arrivalOnly && !booking.is_canceled &&
-          ((pcAuth && forcePcSalon === "repubblica" && isRepubblicaPc) || manager)
+        // All authorized agenda workers see the same promo, independently of office-note access.
+        glowUp: !booking.is_canceled && !arrivalOnly
           ? repubblicaGlowUp(audience.text, shopifyOrderNames.get(String(booking.order_id)))
           : null,
         paradiseNote: visibleNote(noteValue, manager, eligible.find(x => x.id === viewer?.id)?.id) || null,

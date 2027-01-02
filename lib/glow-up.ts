@@ -1,4 +1,4 @@
-type Service = { id: string; paradiseNote?: string | null; isCanceled?: boolean | null };
+type Service = { id: string; glowUp?: ReturnType<typeof repubblicaGlowUp>; paradiseNote?: string | null; isCanceled?: boolean | null };
 
 // Expose only the standardized promotion fields, never office free text.
 export function repubblicaGlowUp(note: string, order: string | null | undefined) {
@@ -11,6 +11,7 @@ export function repubblicaGlowUp(note: string, order: string | null | undefined)
 export function glowUpLabel(services: Service[], notes: Record<string, string>) {
   for (const service of services) {
     if (service.isCanceled) continue;
+    if (service.glowUp && !service.paradiseNote) return service.glowUp.label;
     const note = (notes[service.id] ?? service.paradiseNote ?? "").trim();
     if (!/\bthe last glow up\b/i.test(note)) continue;
     return repubblicaGlowUp(note, null)?.label ?? "Promo";

@@ -1469,7 +1469,7 @@ export function AppointmentsBrowser({
   function renderGlowUp(services: typeof initialBookings) {
     const promoService = services.find(item => !item.isCanceled && item.glowUp);
     const badge = promoService?.glowUp;
-    const label = promoService?.noteLocked && badge ? badge.label : glowUpLabel(services, paradiseNotes);
+    const label = glowUpLabel(promoService ? [promoService] : services, paradiseNotes);
     if (!label) return null;
     const paid = label === "Pagato tutto";
     const promo = label === "Promo";

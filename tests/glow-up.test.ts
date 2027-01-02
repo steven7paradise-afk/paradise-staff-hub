@@ -20,3 +20,16 @@ test("Repubblica PIN badge includes the short order number and no private text",
   assert.equal(repubblicaGlowUp("Nota su The Last Glow Up", "#12345"), null);
   assert.equal(repubblicaGlowUp("🟢 Pagato tutto · ✨ The Last Glow Up", "1234567890123")?.code, null);
 });
+
+test("every agenda profile sees the promo with private office notes hidden", () => {
+  for (const [prefix, label] of [["🟠 Saldo 330 €", "330 €"], ["🟢 Pagato tutto", "Pagato tutto"]]) {
+    const text = prefix + " · ✨ The Last Glow Up · riservato";
+    const glowUp = repubblicaGlowUp(text, "#12345");
+    const booking = { id: "1", glowUp, paradiseNote: null };
+    assert.equal(glowUpLabel([booking], { "1": "" }), label);
+    assert.equal(glowUpLabel([{ ...booking, paradiseNote: text }], {}), label);
+    assert.equal(glowUpLabel([{ ...booking, isCanceled: true }], {}), null);
+    assert.equal(glowUpLabel([{ ...booking, paradiseNote: text }], { "1": "Altra nota" }), null);
+    assert.equal(JSON.stringify(glowUp).includes("riservato"), false);
+  }
+});
