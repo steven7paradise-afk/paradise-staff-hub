@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { glowUpLabel } from "../lib/glow-up";
+import { glowUpLabel, repubblicaGlowUp } from "../lib/glow-up";
 
 test("agenda promo follows visible notes and grouped services", () => {
   const visit = [{ id: "1" }, { id: "2", paradiseNote: "🟢 Pagato tutto · ✨ The Last Glow Up" }];
@@ -10,4 +10,13 @@ test("agenda promo follows visible notes and grouped services", () => {
   assert.equal(glowUpLabel(visit, { "2": "Pagato tutto" }), null);
   assert.equal(glowUpLabel([{ ...visit[1], isCanceled: true }], {}), null);
   assert.equal(glowUpLabel(visit, { "2": "The Last Glow Up" }), "Promo");
+});
+
+test("Repubblica PIN badge includes the short order number and no private text", () => {
+  assert.deepEqual(repubblicaGlowUp("🟠 Saldo 330 € · ✨ The Last Glow Up · riservato", "#12345"),
+    { label: "330 €", code: "#12345" });
+  assert.deepEqual(repubblicaGlowUp("🟢 Pagato tutto · ✨ The Last Glow Up", "12345"),
+    { label: "Pagato tutto", code: "#12345" });
+  assert.equal(repubblicaGlowUp("Nota su The Last Glow Up", "#12345"), null);
+  assert.equal(repubblicaGlowUp("🟢 Pagato tutto · ✨ The Last Glow Up", "1234567890123")?.code, null);
 });

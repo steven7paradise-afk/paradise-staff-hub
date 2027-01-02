@@ -1,3 +1,4 @@
+import { repubblicaGlowUp } from "@/lib/glow-up";
 import { appointmentsPcWorkerCookieName } from "@/lib/appointments-pc-auth";
 import { CowlendarSyncButton } from "./cowlendar-sync-button";
 import { noteAudience, noteManager, visibleNote } from "@/lib/note-audience";
@@ -648,6 +649,10 @@ export default async function AppointmentsPage({
         createdAt: booking.created_at || null,
         updatedAt: booking.updated_at || null,
         notesText: notesText || null,
+        glowUp: useRepubblicaBoard && !arrivalOnly && !booking.is_canceled &&
+          ((pcAuth && forcePcSalon === "repubblica" && isRepubblicaPc) || manager)
+          ? repubblicaGlowUp(audience.text, shopifyOrderNames.get(String(booking.order_id)))
+          : null,
         paradiseNote: visibleNote(noteValue, manager, eligible.find(x => x.id === viewer?.id)?.id) || null,
         noteSharing: canShare ? { readOnly: !mayEdit, workers: eligible, version: audience.version, recipientIds: eligible.filter(x=>audience.recipientIds.includes(x.id)).map(x=>x.id) } : undefined,
         noteLocked: audience.restricted && !canShare,

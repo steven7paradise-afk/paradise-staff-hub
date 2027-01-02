@@ -365,6 +365,7 @@ type AppointmentRecord = {
   updatedAt?: string | null;
   notesText?: string | null;
   paradiseNote?: string | null;
+  glowUp?: { label: string; code: string | null } | null;
   noteSharing?: {readOnly: boolean; workers: {id:string; name:string}[]; version:string; recipientIds:string[]};
   noteLocked?: boolean;
   extraDetails?: Array<{ label: string; value: string }>;
@@ -1466,17 +1467,20 @@ export function AppointmentsBrowser({
     Object.fromEntries(initialBookings.map((booking) => [booking.id, booking.paradiseNote || ""])),
   );
   function renderGlowUp(services: typeof initialBookings) {
-    const label = glowUpLabel(services, paradiseNotes);
+    const promoService = services.find(item => !item.isCanceled && item.glowUp);
+    const badge = promoService?.glowUp;
+    const label = promoService?.noteLocked && badge ? badge.label : glowUpLabel(services, paradiseNotes);
     if (!label) return null;
     const paid = label === "Pagato tutto";
     const promo = label === "Promo";
-    const title = "The Last Glow Up · " + (paid || promo ? label : "Saldo " + label);
+    const title = "The Last Glow Up · " + (paid || promo ? label : "Saldo " + label) + (badge?.code ? " · " + badge.code : "");
     const color = paid ? "bg-emerald-100 text-emerald-900" : promo ? "bg-pink-100 text-pink-900" : "bg-orange-100 text-orange-900";
     return (
       <span role="img" aria-label={title} title={title}
         className={`mr-1 inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-1.5 py-0.5 align-middle text-xs font-bold tracking-normal ${color}`}>
         <Sparkles size={14} strokeWidth={2.4} aria-hidden="true" />
         {paid ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : !promo && label}
+        {badge?.code && <span className="ml-0.5 text-[10px] font-semibold">{badge.code}</span>}
       </span>
     );
   }
