@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { signServiceNotes, removesServiceNote, canDeleteServiceNote, emptyWorkerService, workerServiceKey, reconcileWorkerServices, orderedServiceStaff, parseWorkerServices, restoreWorkerServices, combinedWorkerServiceNote, workerServiceNote } from "../lib/worker-service-sections";
+import { commitPendingDetails, signServiceNotes, removesServiceNote, canDeleteServiceNote, emptyWorkerService, workerServiceKey, reconcileWorkerServices, orderedServiceStaff, parseWorkerServices, restoreWorkerServices, combinedWorkerServiceNote, workerServiceNote } from "../lib/worker-service-sections";
 
 const fallback = { services: [], grammi: "", lunghezza: "", fasce: "", atteggiamento: "" };
 test("board owner remains first and duplicate collaborators are removed", () => {
@@ -108,4 +108,18 @@ test("an existing signature without a date is not backdated on the next save", (
   const prior = {...emptyWorkerService("a"), details:["Nota"], signatures:[{id:crypto.randomUUID(), name:"Aurora"}]};
   const [updated] = signServiceNotes([prior], [prior], "Melissa");
   assert.deepEqual(updated.signatures, prior.signatures);
+});
+
+test("explicit save commits unadded text once per worker while leaving the source draft editable", () => {
+  const draft = [{ ...emptyWorkerService("a"), details: ["prima"], draftDetail: "  seconda " },
+    { ...emptyWorkerService("b"), draftDetail: "terza" }];
+  const saved = commitPendingDetails(draft);
+  assert.deepEqual(saved.map(item => item.details), [["prima", "seconda"], ["terza"]]);
+  assert.deepEqual(commitPendingDetails(saved), saved);
+  assert.equal(draft[0].draftDetail, "  seconda ");
+  const signed = signServiceNotes(parseWorkerServices(saved, ["a", "b"]), draft, "Anna");
+  assert.equal(signed[0].signatures[1]?.name, "Anna");
+  assert.match(combinedWorkerServiceNote(signed, []), /seconda/);
+  assert.deepEqual(restoreWorkerServices({worker_service_sections:signed}, ["a","b"], "", fallback).map(x=>x.details), saved.map(x=>x.details));
+  assert.throws(() => commitPendingDetails([{...draft[0], details: Array(30).fill("test")}]), /30/);
 });

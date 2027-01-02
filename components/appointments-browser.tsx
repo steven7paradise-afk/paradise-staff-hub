@@ -16,7 +16,7 @@ import { canWorkAcrossAppointmentLocations, suggestEmployeeForAppointmentSalon, 
 import { restoreClientControlProducts } from "@/lib/client-control-products";
 import { canDeleteServiceNote } from "@/lib/worker-service-sections";
 import { WorkerServiceSections } from "@/components/worker-service-sections";
-import { combinedWorkerServiceNote, reconcileWorkerServices, orderedServiceStaff, restoreWorkerServices, type WorkerServiceSection } from "@/lib/worker-service-sections";
+import { commitPendingDetails, combinedWorkerServiceNote, reconcileWorkerServices, orderedServiceStaff, restoreWorkerServices, type WorkerServiceSection } from "@/lib/worker-service-sections";
 import { AppointmentWorkerConfirmation } from "@/components/appointment-worker-confirmation";
 import { isPastCompletedAppointment, hasRecentWorkerConfirmation, rememberWorkerConfirmation, workerConfirmationSessionStorage } from "@/lib/appointment-worker-confirmation";
 
@@ -1886,7 +1886,17 @@ export function AppointmentsBrowser({
 
   const closingPanel = useRef(false);
   async function closeClientControl() {
-    if (closingPanel.current) return;
+    if (closingPanel.current || clientControlSubmitting) return;
+    closingPanel.current = true;
+    const controller = clientControlRequestRef.current;
+    flushClientControlDraft();
+    await clientControlAutoSaveQueueRef.current;
+    closingPanel.current = false;
+    if (controller !== clientControlRequestRef.current) return;
+    if (clientControlPendingSaveRef.current) return;
+    if (failedDraft.current && !window.confirm(
+      failedDraft.current + "\n\nLa bozza non è stata salvata. Chiudere e perdere le ultime modifiche?"
+    )) return;
     const panel = document.querySelector<HTMLElement>(".agenda-client:has(.duo)");
     if (panel?.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       closingPanel.current = true;
@@ -1895,7 +1905,6 @@ export function AppointmentsBrowser({
       await exit.finished.catch(()=>{});
       closingPanel.current = false;
     }
-    flushClientControlDraft();
     clientControlRequestRef.current?.abort();
     clientControlRequestRef.current = null;
     paymentLookupSequence.current += 1;
@@ -1994,6 +2003,7 @@ export function AppointmentsBrowser({
   const clientControlPendingSaveRef = useRef<(() => Promise<void>) | null>(null);
   const [draftStatus, setDraftStatus] = useState("Auto");
   const draftRevision = useRef(0);
+  const failedDraft = useRef("");
   const clientControlObservedDraftRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -2672,6 +2682,7 @@ export function AppointmentsBrowser({
     clientControlRequestRef.current?.abort();
     const requestController = new AbortController();
     clientControlRequestRef.current = requestController;
+    failedDraft.current = "";
     setClientControlMessage(null);
     setClientControlLastSave(null);
     setShowShopifyOrdersPanel(false);
@@ -2999,11 +3010,8 @@ export function AppointmentsBrowser({
     const formToSubmit = formOverride ?? clientControlForm;
     if (formToSubmit.bookingId && !clientControlHistoryLoaded) return;
     if (!keepOpen) { setClientControlLastSave(null); setDraftStatus("Auto"); }
-    if (!keepOpen && clientControlAutoSaveTimerRef.current) {
-      clearTimeout(clientControlAutoSaveTimerRef.current);
-      clientControlAutoSaveTimerRef.current = null;
-      clientControlPendingSaveRef.current = null;
-    }
+    // Never discard the last edit when confirmation fails payment validation.
+    if (!keepOpen) flushClientControlDraft();
     if (!keepOpen) setClientControlMessage(null);
     if (
       !saveAsDraft &&
@@ -3025,6 +3033,7 @@ export function AppointmentsBrowser({
       });
       return;
     }
+    const submittedRevision = draftRevision.current;
     if (!keepOpen) setClientControlSubmitting(true);
     try {
       // A queued older draft must finish before the explicit confirmation.
@@ -3033,7 +3042,8 @@ export function AppointmentsBrowser({
       const customFasceVal = selectedFasce === "custom" ? customFasceInput : selectedFasce;
 
       const orderedStaffIds = orderedServiceStaff(formToSubmit.staffIds, formToSubmit.primaryStaffId);
-      const workerServices = reconcileWorkerServices(formToSubmit.workerServices || [], orderedStaffIds);
+      const sections = reconcileWorkerServices(formToSubmit.workerServices || [], orderedStaffIds);
+      const workerServices = keepOpen ? sections : commitPendingDetails(sections);
       const structuredServices = formToSubmit.workerServices !== undefined;
       const primaryService = workerServices[0];
       const serviceNote = combinedWorkerServiceNote(workerServices, clientControlEmployeeOptions, initialBookings.find(booking => booking.id === formToSubmit.bookingId)?.startDate);
@@ -3075,9 +3085,19 @@ export function AppointmentsBrowser({
         });
         return;
       }
-      if (!response.ok)
-        throw new Error(data?.error || "Errore durante il salvataggio.");
+      if (!response.ok || data?.ok !== true || !data.id)
+        throw new Error(data?.error || "Salvataggio non confermato. Riprova senza chiudere la scheda.");
 
+      if (submittedRevision === draftRevision.current) {
+        failedDraft.current = "";
+        if (!keepOpen && structuredServices && sections.some((section, i) => section !== workerServices[i])) {
+          // A warning may keep the panel open. Reflect the saved details without a second autosave.
+          clientControlObservedDraftRef.current = null;
+          setClientControlForm(current => current === formToSubmit
+            ? { ...current, workerServices, customNoteText: serviceNote }
+            : current);
+        }
+      }
       acknowledgeAgendaRevision(data?.agendaRevision);
       // A background draft must not reopen payment prompts or reload the history.
       if (keepOpen && revision !== draftRevision.current) return;
@@ -3176,7 +3196,10 @@ export function AppointmentsBrowser({
       // Flusso cassa: dopo un salvataggio riuscito si torna subito alla lista.
       // La schermata resta aperta soltanto quando c'e un avviso da leggere.
       if (!teamSyncWarning && !keepOpen) {
-        window.setTimeout(closeClientControl, 900);
+        const controller = clientControlRequestRef.current;
+        window.setTimeout(() => {
+          if (controller === clientControlRequestRef.current && submittedRevision === draftRevision.current) void closeClientControl();
+        }, 900);
         return;
       }
 
@@ -3195,6 +3218,11 @@ export function AppointmentsBrowser({
 
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : "Errore durante il salvataggio.";
+      if (keepOpen && revision !== draftRevision.current) return;
+      if (keepOpen) {
+        failedDraft.current = errMsg;
+        setDraftStatus("Non salvato");
+      }
       showPushToast("❌ Errore di salvataggio", errMsg, "error");
       setClientControlMessage({
         type: "error",
@@ -6136,7 +6164,7 @@ export function AppointmentsBrowser({
                   onEditOfficeNote={clientControlBooking && !clientControlBooking.noteLocked && (canManageParadiseNotes || clientControlBooking.noteSharing) ? () => openQuickNote(clientControlBooking) : undefined}
                   workers={clientControlEmployeeOptions}
                   sections={reconcileWorkerServices(clientControlForm.workerServices || [], orderedServiceStaff(clientControlForm.staffIds, clientControlForm.primaryStaffId))}
-                  disabled={clientControlLoading || !clientControlHistoryLoaded || savingTeamIds.has(clientControlForm.bookingId ?? "")}
+                  disabled={clientControlSubmitting || clientControlLoading || !clientControlHistoryLoaded || savingTeamIds.has(clientControlForm.bookingId ?? "")}
                   onChange={sections => setClientControlForm(current => ({ ...current,
                     workerServices: [...(current.workerServices || []).filter(section => !current.staffIds.includes(section.staffId)), ...sections],
                     primaryStaffId: sections[0]?.staffId,

@@ -94,6 +94,16 @@ export function workerServiceReceipt(section: WorkerServiceSection, name: string
   return [workerServiceReceiptHeader(section.staffId, name, serviceDate), workerServiceReceiptBody(section)].filter(Boolean).join("\n");
 }
 
+// A deliberate save includes text still in the editor. Autosave keeps it editable.
+export function commitPendingDetails(sections: WorkerServiceSection[]) {
+  return sections.map(section => {
+    const text = cleanWorkerServiceDetail(section.draftDetail);
+    if (!text) return section;
+    if (section.details.length >= 30) throw new Error("Limite di 30 note raggiunto. Il testo resta in bozza.");
+    return { ...section, details: [...section.details, text], draftDetail: "" };
+  });
+}
+
 export function workerServiceNote(section: WorkerServiceSection) {
   return clientControlServiceSentence({ ...section, extraNote: section.details.map(cleanWorkerServiceDetail).filter(Boolean).join("\n") });
 }
